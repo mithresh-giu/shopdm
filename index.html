@@ -2519,7 +2519,10 @@
       }
       function connectionMessage(err) {
         if (!isHttpMode) return 'Open ShopDM at http://localhost:8888 after running npm start.';
-        if (err.status >= 500) return 'ShopDM is having server trouble. Please try again shortly.';
+        if (err.code === 'DATABASE_NOT_CONFIGURED') return 'ShopDM sign-in is unavailable because the production PostgreSQL database is not configured (DATABASE_URL is missing).';
+        if (err.code === 'DATABASE_CONFIGURATION') return 'ShopDM database settings are invalid. Check the production DATABASE_URL and PostgreSQL TLS configuration.';
+        if (err.code === 'DATABASE_UNAVAILABLE') return 'ShopDM cannot reach its PostgreSQL database. Check the production DATABASE_URL, database credentials and provider status.';
+        if (err.status >= 500) return err.message || 'ShopDM encountered an unexpected server error. Please try again shortly.';
         if (err.code==='NO_CONNECTION') return 'No connection to ShopDM. Check your network or start the local server.';
         if (err.code==='INVALID_API' || err.status===404) return 'ShopDM API not found. Open the app from its server.';
         return err.message || 'Could not connect to ShopDM.';

@@ -6,6 +6,7 @@ const { publicFiles, build } = require('../../scripts/build');
 const { connectionOptions } = require('../../lib/connection');
 const { runMigrations } = require('../../db/migrate');
 const { handleHealth } = require('../../lib/handlers/authHandlers');
+const { isDatabaseUnavailable } = require('../../lib/db');
 
 test('public build rejects configured secrets and private key material',()=>{
   const {checkPublicContent} = require('../../scripts/build');
@@ -60,9 +61,21 @@ test('migration error rolls back and releases the same connection',async()=>{
   assert.deepEqual(calls.slice(-2),['ROLLBACK','release']);
 });
 test('database outage produces a failing health check',async()=>{
-  const response=await handleHealth({cfg:{},db:{query:async()=>{throw Error('offline')}}});
+  const response=await handleHealth({cfg:{databaseUrl:'postgresql://db.invalid/shopdm'},db:{query:async()=>{throw Error('offline')}}});
   assert.equal(response.statusCode,503);
   assert.equal(response.body.dbConnected,false);
+  assert.equal(response.body.error.code,'DATABASE_UNAVAILABLE');
+  const missing=await handleHealth({cfg:{databaseUrl:''},db:{query:async()=>{throw Object.assign(Error('missing'),{code:'DATABASE_NOT_CONFIGURED'})}}});
+  assert.equal(missing.body.error.code,'DATABASE_NOT_CONFIGURED');
+});
+
+test('PostgreSQL connectivity and configuration errors are classified safely',()=>{
+  for(const code of ['ECONNREFUSED','ECONNRESET','EAI_AGAIN','ENETUNREACH','ETIMEDOUT','57P03','53300','28P01','3D000','08006']) {
+    assert.equal(isDatabaseUnavailable({code}),true,code);
+  }
+  assert.equal(isDatabaseUnavailable({code:'DATABASE_NOT_CONFIGURED'}),true);
+  assert.equal(isDatabaseUnavailable({code:'DATABASE_CONFIGURATION'}),false);
+  assert.equal(isDatabaseUnavailable({code:'23505'}),false);
 });
 
 test('Netlify site and branch must match, with no preview deployments',()=>{

@@ -27,24 +27,25 @@ test('health outage does not block login, retry distinguishes offline, 5xx, 401 
     const page=await b.newPage({viewport:{width:360,height:780},reducedMotion:'reduce',serviceWorkers:'block'});
     page.setDefaultTimeout(6000);
     await page.route('https://cdnjs.cloudflare.com/**',r=>r.abort());
-    await page.route('**/api/health',r=>r.fulfill({status:503,json:{status:'unavailable'}}));
+    await page.route('**/api/health',r=>r.fulfill({status:503,json:{status:'unavailable',dbConnected:false,error:{code:'DATABASE_NOT_CONFIGURED',message:'Production PostgreSQL is not configured. Set DATABASE_URL.'}}}));
     let count=0;
     await page.route('**/api/auth/login',r=>{
-      const status=[0,502,401,429][count++];
+      const status=[0,502,503,401,429][count++];
+      if(status===503) return r.fulfill({status,json:{error:{code:'DATABASE_NOT_CONFIGURED',message:'Production PostgreSQL is not configured (DATABASE_URL).'}}});
       return status?r.fulfill({status,json:{error:{details:{retryAfterSeconds:3}}}}):r.abort();
     });
     await page.goto(srv.url);
     await page.keyboard.press('Escape');
     await page.click('#checkConnection');
-    await page.locator('#connectionStatus').filter({hasText:'server trouble'}).waitFor();
+    await page.locator('#connectionStatus').filter({hasText:'DATABASE_URL'}).waitFor();
     await page.fill('#authEmail','test@example.test');
     await page.fill('#authPassword','test-only');
-    for(const text of ['No connection','server trouble','Email or password is wrong','Too many attempts']){
+    for(const text of ['No connection','Request failed (502)','DATABASE_URL','Email or password is wrong','Too many attempts']){
       await page.click(count?'#authRetry':'#authSubmitBtn');
       await page.locator('#authErrorBox').filter({hasText:text}).waitFor();
-      if(count<4) assert.equal(await page.textContent('#authSubmitLabel'),'Log In');
+      if(count<5) assert.equal(await page.textContent('#authSubmitLabel'),'Log In');
     }
-    assert.equal(count,4);
+    assert.equal(count,5);
     assert.ok(await page.isDisabled('#authRetry'));
     await page.unroute('**/api/health');
     await page.click('#checkConnection');
