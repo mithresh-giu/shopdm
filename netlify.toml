@@ -3,6 +3,11 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[context.production.environment]
+  NODE_ENV = "production"
+  SHOPDM_ENV = "production"
+  APP_URL = "https://shopdm.netlify.app"
+
 [functions]
   node_bundler = "esbuild"
 

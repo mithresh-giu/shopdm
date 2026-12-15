@@ -57,6 +57,10 @@ test('database outage produces a failing health check',async()=>{
 
 test('Netlify site and branch must match, with no preview deployments',()=>{
   const { checkTarget } = require('../../scripts/build');
+  const config = fs.readFileSync('netlify.toml','utf8');
+  assert.match(config,/\[context\.production\.environment\][\s\S]*?NODE_ENV = "production"/);
+  assert.match(config,/SHOPDM_ENV = "production"/);
+  assert.match(config,/APP_URL = "https:\/\/shopdm\.netlify\.app"/);
   const env = {NETLIFY:'true',CONTEXT:'production',BRANCH:'staging',SHOPDM_ENV:'staging'};
   checkTarget(env);
   checkTarget({...env,BRANCH:'main',SHOPDM_ENV:'production'});
