@@ -17,6 +17,7 @@ async function createTestPgDb() {
   mem.public.none(fs.readFileSync(path.resolve(__dirname,'../../db/migrations/004_session_persistence.sql'),'utf8'));
   mem.public.none(fs.readFileSync(path.resolve(__dirname,'../../db/migrations/005_google_identity.sql'),'utf8'));
   mem.public.none(fs.readFileSync(path.resolve(__dirname,'../../db/migrations/006_apple_identity.sql'),'utf8'));
+  mem.public.none(fs.readFileSync(path.resolve(__dirname,'../../db/migrations/007_customers.sql'),'utf8'));
 
   const { Pool } = mem.adapters.createPg();
   const pool = new Pool();

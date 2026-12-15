@@ -92,6 +92,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/customers/:id"
+  to = "/.netlify/functions/customers-id?id=:id"
+  status = 200
+
+[[redirects]]
   from = "/api/customers"
   to = "/.netlify/functions/customers"
   status = 200

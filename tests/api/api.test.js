@@ -669,6 +669,16 @@ test('Order retries, payment edits, COD collection and verified imports',async()
     assert.equal(stats.pendingMoney,0);
     assert.equal((await seller.req('/api/orders?q=kurti&status=Delivered')).json.orders.length,2);
     assert.equal((await seller.req('/api/customers?q=Priya')).json.customers[0].orderCount,3);
+    const profileBody = { name: 'Ananya Rao', phone: '9876501299', address: '12 Lake View Road', pincode: '560038' };
+    const createdProfile = await seller.req('/api/customers', { method: 'POST', json: profileBody });
+    assert.equal(createdProfile.status, 201);
+    assert.equal(createdProfile.json.customer.name, profileBody.name);
+    assert.equal((await seller.req('/api/customers', { method: 'POST', json: profileBody })).status, 409);
+    const profileId = createdProfile.json.customer.id;
+    const editedProfile = await seller.req('/api/customers/' + profileId, { method: 'PUT', json: { ...profileBody, name: 'Ananya R.' } });
+    assert.equal(editedProfile.status, 200);
+    assert.equal(editedProfile.json.customer.name, 'Ananya R.');
+    assert.equal((await seller.req('/api/customers')).json.customers.find(c => c.id === profileId).name, 'Ananya R.');
     const shop=await seller.req('/api/shop',{method:'PUT',json:{shopName:'Kurtis',upiId:'parcel@okicici'}});
     assert.equal(shop.status,200);
     assert.equal((await seller.req('/api/shop')).json.shop.upiId,'parcel@okicici');

@@ -2019,6 +2019,7 @@
             <h1 class="screen-title" id="customers-heading">Customers</h1>
             <p class="screen-subtitle">Repeat buyers, total spend, and pending balances across parcels.</p>
           </div>
+          <button type="button" class="btn btn-cobalt" id="addCustomerBtn">Add customer</button>
         </div>
 
         <div class="toolbar">
@@ -2145,6 +2146,21 @@
         <button type="button" class="btn btn-sm" id="confirmCancelBtn">Cancel</button>
         <button type="button" class="btn btn-primary btn-sm" id="confirmOkBtn">Confirm</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="customerModal" role="dialog" aria-modal="true" aria-labelledby="customerModalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="customerModalTitle">Customer profile</h2>
+      <form id="customerForm" class="form-stack" novalidate>
+        <input type="hidden" id="customerId" />
+        <div class="field"><label for="customerName">Customer name *</label><input id="customerName" maxlength="120" required /></div>
+        <div class="field"><label for="customerPhone">Phone *</label><input id="customerPhone" type="tel" maxlength="20" required /></div>
+        <div class="field"><label for="customerAddress">Address</label><textarea id="customerAddress" maxlength="500"></textarea></div>
+        <div class="field"><label for="customerPincode">PIN code</label><input id="customerPincode" inputmode="numeric" maxlength="6" /></div>
+        <p class="field-error" id="customerFormError" role="alert"></p>
+        <div class="modal-actions"><button type="button" class="btn btn-sm" id="customerCancelBtn">Cancel</button><button type="submit" class="btn btn-cobalt btn-sm">Save customer</button></div>
+      </form>
     </div>
   </div>
 
@@ -4859,6 +4875,46 @@
       renderCustomers();
     });
 
+    function openCustomerModal(customer) {
+      var c = customer || {};
+      document.getElementById('customerId').value = c.id || '';
+      document.getElementById('customerName').value = c.name || '';
+      document.getElementById('customerPhone').value = c.phone || '';
+      document.getElementById('customerAddress').value = c.lastAddress || c.address || '';
+      document.getElementById('customerPincode').value = c.pincode || '';
+      document.getElementById('customerFormError').textContent = '';
+      document.getElementById('customerModalTitle').textContent = c.id ? 'Edit customer profile' : 'Add customer';
+      document.getElementById('customerModal').classList.add('open');
+      document.getElementById('customerName').focus();
+    }
+    function closeCustomerModal() { document.getElementById('customerModal').classList.remove('open'); }
+    document.getElementById('addCustomerBtn').addEventListener('click', function () { openCustomerModal(); });
+    document.getElementById('customerCancelBtn').addEventListener('click', closeCustomerModal);
+    document.getElementById('customerModal').addEventListener('click', function (event) { if (event.target.id === 'customerModal') closeCustomerModal(); });
+    document.getElementById('customerForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var id = document.getElementById('customerId').value;
+      var payload = {
+        name: document.getElementById('customerName').value.trim(),
+        phone: document.getElementById('customerPhone').value.trim(),
+        address: document.getElementById('customerAddress').value.trim(),
+        pincode: document.getElementById('customerPincode').value.trim()
+      };
+      var error = document.getElementById('customerFormError');
+      error.textContent = '';
+      if (!payload.name || !payload.phone) { error.textContent = 'Name and a valid phone number are required.'; return; }
+      var submit = event.currentTarget.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        await apiFetch(id ? '/api/customers/' + encodeURIComponent(id) : '/api/customers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+        var result = await apiFetch('/api/customers');
+        apiState.customers = result.customers || [];
+        closeCustomerModal(); renderCustomers(); showToast(id ? 'Customer profile updated.' : 'Customer added.');
+      } catch (err) {
+        error.textContent = err.message || 'Could not save customer profile.';
+      } finally { submit.disabled = false; }
+    });
+
     document.getElementById('resetAllBtn').addEventListener('click', function () {
       openConfirm({
         title: 'Reset Local Data',
@@ -5291,6 +5347,10 @@
           switchScreen('orders');
         });
         card.appendChild(viewBtn);
+        var editCustomerBtn = el('button', 'btn btn-sm', 'Edit profile');
+        editCustomerBtn.type = 'button';
+        editCustomerBtn.addEventListener('click', function () { openCustomerModal(c); });
+        card.appendChild(editCustomerBtn);
         container.appendChild(card);
       });
     }

@@ -44,6 +44,7 @@ function createLocalDevServer(deps = {}) {
     ['^/api/auth/account$', auth.handleDeleteAccount],
     ['^/api/shop$', seller.handleShop],
     ['^/api/dashboard/stats$', seller.handleDashboardStats],
+    ['^/api/customers/([^/]+)$', seller.handleCustomerById],
     ['^/api/customers$', seller.handleCustomers],
     ['^/api/orders/import$', seller.handleImportOrders],
     ['^/api/orders/export$', seller.handleExportOrdersCsv],
