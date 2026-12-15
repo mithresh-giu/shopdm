@@ -60,20 +60,11 @@ function copyStaticSync(src, dest, isImmutable) {
 
 function build(root = path.resolve(__dirname, '..')) {
   const out = path.join(root, 'dist');
-  // Fail closed if an unexpected file could be deployed, including stale builds.
+  // The build owns dist. Clear cached output, then regenerate only the allowlisted
+  // public files below so stale Netlify cache artifacts cannot break or leak into deploys.
   if (fs.existsSync(out) && fs.lstatSync(out).isSymbolicLink()) throw Error('Invalid output directory');
+  fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  for (const name of fs.readdirSync(out, { recursive: true })) {
-    const relative = name.split(path.sep).join('/');
-    const entry = fs.lstatSync(path.join(out, name));
-    if (relative === 'gsap.min.js' && entry.isFile()) {
-      fs.unlinkSync(path.join(out, name));
-      continue;
-    }
-    if (relative === 'images' ? !entry.isDirectory() : !entry.isFile() || !publicFiles.includes(relative)) {
-      throw Error('Unexpected build output. Use a clean dist directory.');
-    }
-  }
   fs.mkdirSync(path.join(out, 'images'), { recursive: true });
   for (const file of publicFiles) {
     if (assets[file] || ['index.js','admin.js'].includes(file)) continue;
@@ -93,6 +84,13 @@ function build(root = path.resolve(__dirname, '..')) {
     new (require('node:vm').Script)(script[1]);
     fs.writeFileSync(path.join(out,scriptName),script[1]);
     fs.writeFileSync(path.join(out,file),html.replace(script[0],'<script src="/'+scriptName+'" defer></script>'));
+  }
+  for (const name of fs.readdirSync(out, { recursive: true })) {
+    const relative = name.split(path.sep).join('/');
+    const entry = fs.lstatSync(path.join(out, name));
+    if (relative === 'images' ? !entry.isDirectory() : !entry.isFile() || !publicFiles.includes(relative)) {
+      throw Error('Unexpected generated build output: ' + relative);
+    }
   }
   console.log('Published ' + publicFiles.length + ' static files to dist');
 }

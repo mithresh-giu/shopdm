@@ -21,6 +21,16 @@ test('static allowlist excludes database, environment and source files', () => {
   assert.deepEqual(files.map(f=>f.split(path.sep).join('/')).sort(), [...publicFiles].sort());
   assert.ok(!publicFiles.some(f=>/env|lib|db\/|test|package/.test(f)));
 });
+
+test('build clears cached output and republishes only allowlisted assets', () => {
+  fs.mkdirSync('dist', { recursive: true });
+  fs.writeFileSync('dist/stale-netlify-cache-file.txt', 'stale');
+  require('../../scripts/build').build();
+  assert.equal(fs.existsSync('dist/stale-netlify-cache-file.txt'), false);
+  const files = fs.readdirSync('dist', { recursive: true }).filter(f => fs.statSync(path.join('dist',f)).isFile());
+  assert.equal(files.length, require('../../scripts/build').publicFiles.length);
+  assert.ok(files.every(f => require('../../scripts/build').publicFiles.includes(f.split(path.sep).join('/'))));
+});
 test('every function has an API rewrite and a loadable handler', () => {
   const config = fs.readFileSync('netlify.toml','utf8');
   assert.match(config,/publish = "dist"/);
