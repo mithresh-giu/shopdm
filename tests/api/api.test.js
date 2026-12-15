@@ -777,61 +777,61 @@ test('Hosted maintenance cleanup endpoint requires admin or cleanup token', asyn
   }
 });
 
-test('SMS account phone supports signup verification, password recovery, settings verification, and SMS 2FA', async () => {
+test('email authentication works without SMS and legacy SMS 2FA falls back to email safely', async () => {
   const smsService = createTestSmsSpy();
-  const srv = await startTestServer({ msg91AuthKey: 'fake-msg91-key', msg91OtpTemplateId: 'test-template' }, { smsService });
+  const srv = await startTestServer({ msg91AuthKey: 'fake-msg91-key', msg91OtpTemplateId: 'test-template', smsAuthEnabled: false, encryptionKey: '' }, { smsService });
   try {
     const c = new CookieClient(srv);
     const email = 'phone-owner@example.test';
-    const phone = '9876543210';
     const signup = await c.req('/api/auth/register', { method: 'POST', json: {
       name: 'Phone Owner', email, password: 'InitialPassword123!', shopName: 'Phone Shop', terms: true,
-      phone: '+91 98765 43210', phoneConsent: true
+      phone: 'invalid optional value from an older client', phoneConsent: false
     } });
     assert.equal(signup.status, 201);
-    assert.equal(signup.json.smsSent, true);
-    assert.equal(smsService.sent[0].phone, phone);
+    assert.equal(signup.json.smsSent, false);
+    assert.equal(signup.json.phoneVerificationPending, false);
     const stored = await srv.db.query('SELECT id, phone_data, phone_verified, email_verified FROM users WHERE email = $1', [email]);
-    assert.equal(stored.rows[0].phone_data.includes(phone), false);
+    assert.equal(stored.rows[0].phone_data, null);
     assert.equal(stored.rows[0].phone_verified, false);
 
-    const phoneVerified = await c.req('/api/auth/phone/signup/verify', { method: 'POST', json: { email, code: '123456' } });
-    assert.equal(phoneVerified.status, 200);
-    assert.equal(phoneVerified.json.emailVerified, false);
     const verifyMail = srv.emailService.sent.findLast(entry => entry.type === 'VERIFY_EMAIL' && entry.to === email);
     assert.ok(verifyMail?.token);
     assert.equal((await c.req('/api/auth/verify-email', { method: 'POST', json: { token: verifyMail.token } })).status, 200);
 
-    assert.equal((await c.req('/api/auth/forgot-password', { method: 'POST', json: { email, channel: 'SMS' } })).status, 200);
-    assert.equal(smsService.sent.length, 2);
-    assert.equal((await c.req('/api/auth/reset-password', { method: 'POST', json: {
+    for (const path of ['/api/auth/phone/signup/send', '/api/auth/phone/signup/verify']) {
+      const paused = await c.req(path, { method: 'POST', json: { email, code: '123456' } });
+      assert.equal(paused.status, 503, path);
+      assert.equal(paused.json.error.code, 'SMS_NOT_CONFIGURED');
+    }
+    const smsForgot = await c.req('/api/auth/forgot-password', { method: 'POST', json: { email, channel: 'SMS' } });
+    assert.equal(smsForgot.status, 503);
+    const smsReset = await c.req('/api/auth/reset-password', { method: 'POST', json: {
       email, channel: 'SMS', code: '123456', newPassword: 'UpdatedPassword123!'
-    } })).status, 200);
-    assert.equal((await c.req('/api/auth/login', { method: 'POST', json: { email, password: 'InitialPassword123!' } })).status, 401);
-    assert.equal((await c.req('/api/auth/login', { method: 'POST', json: { email, password: 'UpdatedPassword123!' } })).status, 200);
+    } });
+    assert.equal(smsReset.status, 503);
 
-    const changedPhone = await c.req('/api/auth/phone', { method: 'POST', json: { phone: '+91 98765 43211' } });
-    assert.equal(changedPhone.status, 200);
-    assert.equal(changedPhone.json.phoneVerified, false);
-    assert.equal((await c.req('/api/auth/phone/verify', { method: 'POST', json: { code: '123456' } })).status, 200);
-    const me = await c.req('/api/auth/me');
-    assert.equal(me.status, 200);
-    assert.equal(me.json.user.phone, '9876543211');
-    assert.equal(me.json.user.phoneVerified, true);
-    assert.equal(Object.hasOwn(me.json.user, 'phoneData'), false);
-
-    const enabled = await c.req('/api/auth/2fa/toggle', { method: 'POST', json: { enabled: true, method: 'SMS' } });
-    assert.equal(enabled.status, 200);
-    assert.equal(enabled.json.signInAgain, true);
-    const challenge = await c.req('/api/auth/login', { method: 'POST', json: { email, password: 'UpdatedPassword123!' } });
+    await srv.db.query("UPDATE users SET two_factor_enabled=TRUE,two_factor_method='SMS' WHERE email=$1", [email]);
+    const challenge = await c.req('/api/auth/login', { method: 'POST', json: { email, password: 'InitialPassword123!' } });
     assert.equal(challenge.status, 200);
     assert.equal(challenge.json.requiresTwoFactor, true);
-    assert.equal(challenge.json.twoFactorMethod, 'SMS');
+    assert.equal(challenge.json.twoFactorMethod, 'EMAIL');
+    const emailCode = srv.emailService.sent.findLast(entry => entry.type === 'ADMIN_2FA' && entry.to === email);
+    assert.ok(emailCode?.code);
     const confirmed = await c.req('/api/auth/2fa/verify', { method: 'POST', json: {
-      challengeToken: challenge.json.challengeToken, code: '123456'
+      challengeToken: challenge.json.challengeToken, code: emailCode.code
     } });
     assert.equal(confirmed.status, 200);
-    assert.equal(confirmed.json.user.twoFactorMethod, 'SMS');
+    assert.equal(confirmed.json.user.twoFactorMethod, 'EMAIL');
+    const me = await c.req('/api/auth/me');
+    assert.equal(me.status, 200);
+    assert.equal(me.json.user.twoFactorMethod, 'EMAIL');
+    assert.equal(me.json.user.phone, '');
+
+    const phoneSettings = await c.req('/api/auth/phone', { method: 'POST', json: { phone: '9876543211' } });
+    assert.equal(phoneSettings.status, 503);
+    const enableSms2fa = await c.req('/api/auth/2fa/toggle', { method: 'POST', json: { enabled: true, method: 'SMS' } });
+    assert.equal(enableSms2fa.status, 503);
+    assert.equal(smsService.sent.length, 0);
     assert.equal((await c.req('/api/auth/logout', { method: 'POST' })).status, 200);
     assert.equal((await c.req('/api/auth/me')).status, 401);
   } finally {

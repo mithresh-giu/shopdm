@@ -2053,7 +2053,7 @@
                 <span>2FA code delivery</span>
                 <select id="twoFactorMethodSelect" aria-label="Two-factor delivery method">
                   <option value="EMAIL">Email code</option>
-                  <option value="SMS">SMS code</option>
+                  <option value="SMS" hidden>SMS code</option>
                 </select>
               </label>
               <button type="button" class="btn btn-sm hidden" id="toggle2faBtn">Enable 2FA</button>
@@ -2300,7 +2300,7 @@
           <input type="checkbox" id="authPhoneConsent" />
           <label for="authPhoneConsent">I agree to receive account verification, password recovery and optional sign-in codes by SMS. Standard carrier charges may apply.</label>
         </div>
-        <p class="modal-body hidden" id="authPhoneUnavailableNote" style="font-size:.82rem;margin:0;">Phone setup is temporarily unavailable. You can still sign up with email and add a phone later from Settings after SMS is configured.</p>
+        <p class="modal-body hidden" id="authPhoneUnavailableNote" style="font-size:.82rem;margin:0;">Phone verification is paused. Email is used for account verification and password recovery.</p>
         <div class="field" id="authEmailField">
           <label for="authEmail">Email *</label>
           <input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="seller@example.com" />
@@ -2309,7 +2309,7 @@
           <label for="authResetChannel">Send reset code to</label>
           <select id="authResetChannel">
             <option value="EMAIL">Email</option>
-            <option value="SMS">Verified phone by SMS</option>
+            <option value="SMS" hidden>Verified phone by SMS</option>
           </select>
         </div>
         <div class="field" id="authPasswordField">
@@ -2564,9 +2564,9 @@
       }
       function connectionMessage(err) {
         if (!isHttpMode) return 'Open ShopDM at http://localhost:8888 after running npm start.';
-        if (err.code === 'DATABASE_NOT_CONFIGURED') return 'ShopDM sign-in is unavailable because the production PostgreSQL database is not configured (DATABASE_URL is missing).';
-        if (err.code === 'DATABASE_CONFIGURATION') return 'ShopDM database settings are invalid. Check the production DATABASE_URL and PostgreSQL TLS configuration.';
-        if (err.code === 'DATABASE_UNAVAILABLE') return 'ShopDM cannot reach its PostgreSQL database. Check the production DATABASE_URL, database credentials and provider status.';
+        if (err.code === 'DATABASE_NOT_CONFIGURED') return 'ShopDM sign-in is unavailable because PostgreSQL is not configured. Enable Netlify Database for this site or provide DATABASE_URL for local development.';
+        if (err.code === 'DATABASE_CONFIGURATION') return 'ShopDM database settings are invalid. Check the PostgreSQL connection and TLS configuration.';
+        if (err.code === 'DATABASE_UNAVAILABLE') return 'ShopDM cannot reach PostgreSQL. Check the Netlify Database connection and provider status.';
         if (err.status >= 500) return err.message || 'ShopDM encountered an unexpected server error. Please try again shortly.';
         if (err.code==='NO_CONNECTION') return 'No connection to ShopDM. Check your network or start the local server.';
         if (err.code==='INVALID_API' || err.status===404) return 'ShopDM API not found. Open the app from its server.';
@@ -4124,8 +4124,8 @@
         'phone-signup-verify':'Verify your phone', forgot:'Forgot your password?', reset:'Reset your password', '2fa':'Verify your sign-in'};
       var descriptions = {login:'Sign in to pick up where your parcels left off.', register:'Set up your seller account. Your shop details can be edited later.',
         verify:'Paste the verification token from your email to finish setting up.',
-        'phone-signup-verify':'Enter the six-digit SMS code sent to your phone. Email verification is still required to sign in.',
-        forgot:'Choose email or verified phone for your password reset code.',
+        'phone-signup-verify':'Phone verification is paused. Use email verification to finish setting up.',
+        forgot:'A password reset code will be sent to your email.',
         reset:'Paste your reset code and choose a new password.', '2fa':'Enter the six-digit code sent to your selected sign-in method.'};
       document.getElementById('authModalTitle').textContent = titles[authMode];
       document.getElementById('authModalSubtitle').textContent = authMode === 'reset' && authResetEmail
@@ -4146,8 +4146,11 @@
       document.getElementById('authNameField').classList.toggle('hidden', !isRegister);
       document.getElementById('authEmailField').classList.toggle('hidden', isReset || is2fa);
       document.getElementById('authResetChannelField').classList.toggle('hidden', !isForgot);
-      document.getElementById('authResetChannel').querySelector('option[value="SMS"]').disabled = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured;
-      if ((!apiState.smsConfigured || !apiState.phoneEncryptionConfigured) && authResetChannel === 'SMS') authResetChannel = 'EMAIL';
+      var smsReady = apiState.smsConfigured && apiState.phoneEncryptionConfigured;
+      var resetSmsOption = document.getElementById('authResetChannel').querySelector('option[value="SMS"]');
+      resetSmsOption.hidden = !smsReady;
+      resetSmsOption.disabled = !smsReady;
+      authResetChannel = 'EMAIL';
       document.getElementById('authResetChannel').value = authResetChannel;
       document.getElementById('authPasswordField').classList.toggle('hidden', !(isLogin || isRegister));
       document.getElementById('authTokenField').classList.toggle('hidden', !(isVerify || isReset || isPhoneSignupVerify));
@@ -4417,8 +4420,9 @@
       openAuthModal('reset');
     });
     document.getElementById('authResetChannel').addEventListener('change', function () {
-      authResetChannel = this.value === 'SMS' ? 'SMS' : 'EMAIL';
-      document.getElementById('authSubmitLabel').textContent = authResetChannel === 'SMS' ? 'Send SMS Code' : 'Send Email Code';
+      authResetChannel = 'EMAIL';
+      this.value = authResetChannel;
+      document.getElementById('authSubmitLabel').textContent = 'Send Email Code';
     });
     document.getElementById('twoFactorMethodSelect').addEventListener('change', function () {
       if (!apiState.user) return;
@@ -5612,14 +5616,17 @@
         outBtn.classList.remove('hidden');
         twoFaBtn.classList.toggle('hidden',isAdmin());
         twoFaMethodField.classList.toggle('hidden',isAdmin());
-        twoFaMethodSelect.value = apiState.user.twoFactorMethod || 'EMAIL';
-        twoFaMethodSelect.querySelector('option[value="SMS"]').disabled = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured || !apiState.user.phoneVerified;
+        var storedMfaMethod = apiState.user.twoFactorMethod || 'EMAIL';
+        var smsMfaOption = twoFaMethodSelect.querySelector('option[value="SMS"]');
+        smsMfaOption.hidden = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured;
+        smsMfaOption.disabled = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured || !apiState.user.phoneVerified;
+        twoFaMethodSelect.value = storedMfaMethod === 'SMS' && apiState.smsConfigured ? 'SMS' : 'EMAIL';
         var selectedMfaMethod = twoFaMethodSelect.value;
-        var currentMfaMethod = apiState.user.twoFactorMethod || 'EMAIL';
+        var currentMfaMethod = storedMfaMethod === 'SMS' && apiState.smsConfigured ? 'SMS' : 'EMAIL';
         twoFaBtn.textContent = apiState.user.twoFactorEnabled
           ? (selectedMfaMethod !== currentMfaMethod ? 'Switch 2FA method' : 'Disable ' + (currentMfaMethod === 'SMS' ? 'SMS' : 'Email') + ' 2FA')
           : 'Enable ' + (selectedMfaMethod === 'SMS' ? 'SMS' : 'Email') + ' 2FA';
-        phoneCard.classList.toggle('hidden',isAdmin());
+        phoneCard.classList.toggle('hidden',isAdmin() || !apiState.smsConfigured || !apiState.phoneEncryptionConfigured);
         document.getElementById('accountPhoneInput').value = apiState.user.phone || '';
         document.getElementById('accountPhoneCodeField').classList.toggle('hidden', Boolean(apiState.user.phoneVerified));
         document.getElementById('verifyPhoneBtn').classList.toggle('hidden', Boolean(apiState.user.phoneVerified) || !apiState.user.phone);

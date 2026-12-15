@@ -87,6 +87,16 @@ test('email diagnostics are registered, login has an explicit unverified state, 
   assert.match(script,/SHOPDM_ALLOW_PRODUCTION_EMAIL_VERIFY/);
   assert.doesNotMatch(script,/DELETE\s+FROM|TRUNCATE\s+|DROP\s+/i);
 });
+test('SMS controls stay unavailable by default while email account flows remain visible', () => {
+  const config = fs.readFileSync('.env.example','utf8');
+  const page = fs.readFileSync('index.html','utf8');
+  const sms = require('../../lib/sms');
+  assert.match(config,/^SMS_AUTH_ENABLED=false$/m);
+  assert.equal(sms.isSmsConfigured({msg91AuthKey:'configured',msg91OtpTemplateId:'configured'}),false);
+  assert.match(page,/Phone verification is paused/);
+  assert.match(page,/option value="EMAIL">Email code/);
+  assert.match(page,/option value="SMS" hidden/);
+});
 test('migration error rolls back and releases the same connection',async()=>{
   const calls=[];
   const client={query:async sql=>{
@@ -104,6 +114,10 @@ test('database outage produces a failing health check',async()=>{
   assert.equal(response.body.error.code,'DATABASE_UNAVAILABLE');
   const missing=await handleHealth({cfg:{databaseUrl:''},db:{query:async()=>{throw Object.assign(Error('missing'),{code:'DATABASE_NOT_CONFIGURED'})}}});
   assert.equal(missing.body.error.code,'DATABASE_NOT_CONFIGURED');
+  const nativeDbOutage=await handleHealth({cfg:{databaseUrl:''},db:{query:async()=>{throw Object.assign(Error('offline'),{code:'ECONNREFUSED'})}}});
+  assert.equal(nativeDbOutage.body.error.code,'DATABASE_UNAVAILABLE');
+  assert.equal(nativeDbOutage.body.authConfigured,false);
+  assert.equal(nativeDbOutage.body.dataEncryptionConfigured,false);
 });
 
 test('PostgreSQL connectivity and configuration errors are classified safely',()=>{

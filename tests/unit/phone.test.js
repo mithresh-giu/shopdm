@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { encryptAccountPhone, decryptAccountPhone } = require('../../lib/accountPhone');
-const { createSmsService, mobileForProvider } = require('../../lib/sms');
+const { createSmsService, isSmsConfigured, mobileForProvider } = require('../../lib/sms');
 const { registerSchema, resetPasswordSchema } = require('../../lib/validation');
 
 test('account phone values are authenticated ciphertext bound to the owning user', () => {
@@ -21,7 +21,7 @@ test('MSG91 OTP calls use Indian E.164 digits and verify provider success withou
     requests.push({ url: new URL(url), options });
     return new Response(JSON.stringify({ type: 'success', request_id: 'local-test-id' }), { status: 200 });
   } });
-  const cfg = { msg91AuthKey: 'local-fake-key', msg91OtpTemplateId: 'local-template' };
+  const cfg = { smsAuthEnabled: true, encryptionKey: '7'.repeat(64), msg91AuthKey: 'local-fake-key', msg91OtpTemplateId: 'local-template' };
   await service.sendOtp({ phone: '+91 98765 43210', cfg });
   assert.equal(requests[0].url.origin, 'https://control.msg91.com');
   assert.equal(requests[0].url.pathname, '/api/v5/otp');
@@ -45,11 +45,15 @@ test('MSG91 OTP calls use Indian E.164 digits and verify provider success withou
   assert.equal(warnings.some(value => value.includes('private provider response') || value.includes('local-fake-key')), false);
 });
 
-test('optional registration phone requires SMS consent and SMS reset codes require an email and six digits', () => {
+test('email signup ignores legacy optional phone fields and SMS requires explicit readiness', () => {
   const base = { terms: true, name: 'Test Seller', email: 'seller@example.test', password: 'Password123!', shopName: 'Test Shop' };
   assert.equal(registerSchema.safeParse(base).success, true);
-  assert.equal(registerSchema.safeParse({ ...base, phone: '9876543210' }).success, false);
-  assert.equal(registerSchema.safeParse({ ...base, phone: '9876543210', phoneConsent: true }).success, true);
+  const legacyPhone = registerSchema.safeParse({ ...base, phone: 'not-a-phone', phoneConsent: false });
+  assert.equal(legacyPhone.success, true);
+  assert.equal(Object.hasOwn(legacyPhone.data, 'phone'), false);
+  assert.equal(isSmsConfigured({ msg91AuthKey: 'key', msg91OtpTemplateId: 'template' }), false);
+  assert.equal(isSmsConfigured({ smsAuthEnabled: true, msg91AuthKey: 'key', msg91OtpTemplateId: 'template' }), false);
+  assert.equal(isSmsConfigured({ smsAuthEnabled: true, encryptionKey: '7'.repeat(64), msg91AuthKey: 'key', msg91OtpTemplateId: 'template' }), true);
   assert.equal(resetPasswordSchema.safeParse({ email: 'seller@example.test', channel: 'SMS', code: '123456', newPassword: 'NewPassword123!' }).success, true);
   assert.equal(resetPasswordSchema.safeParse({ email: 'seller@example.test', channel: 'SMS', code: '12345', newPassword: 'NewPassword123!' }).success, false);
 });
