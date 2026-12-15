@@ -194,3 +194,23 @@ test('ShopDM auth handles loading, generic bad login, success, and a suspended a
     assert.equal(await page.locator('#authSubmitBtn').isDisabled(),true,'rate limited login should show a running countdown');
   } finally { await b?.close(); await srv.close(); }
 });
+
+test('unverified login clearly asks for verification and shows resend action',async()=>{
+  const srv=await fixture();
+  let b;
+  try {
+    b=await browser();
+    const page=await b.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
+    await page.route('**/api/auth/login',route=>route.fulfill({status:403,json:{error:{code:'EMAIL_NOT_VERIFIED',message:'Please verify your email first.'}}}));
+    await page.goto(srv.url+'/?intro=1',{waitUntil:'domcontentloaded'});
+    await page.keyboard.press('Escape');
+    await page.locator('#authModal.open').waitFor();
+    await page.fill('#authEmail','unverified@shop.test');
+    await page.fill('#authPassword','CorrectButUnverified123!');
+    await page.click('#authSubmitBtn');
+    await page.locator('#authErrorBox').filter({hasText:'Please verify your email first'}).waitFor();
+    assert.equal(await page.locator('#authResendVerifyBtn').isVisible(),true);
+    assert.equal(await page.locator('#authModalTitle').innerText(),'Your parcel is on its way');
+  } finally { await b?.close(); await srv.close(); }
+});

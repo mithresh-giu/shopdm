@@ -72,6 +72,18 @@ test('native migrations preserve the existing SQL schema without destructive sta
     assert.doesNotMatch(native,/\b(DROP\s+(TABLE|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i,name);
   }
 });
+test('email diagnostics are registered, login has an explicit unverified state, and one-time verification is narrowly scoped', () => {
+  const config = fs.readFileSync('netlify.toml','utf8');
+  assert.match(config,/from = "\/api\/health\/email"\s+to = "\/.netlify\/functions\/health-email"/);
+  const page = fs.readFileSync('index.html','utf8');
+  assert.match(page,/Please verify your email first\./);
+  assert.match(page,/regRes\.emailSent === false/);
+  const script = fs.readFileSync('scripts/verify-email-once.js','utf8');
+  assert.match(script,/WHERE id = \$1 AND email = \$2 AND email_verified = FALSE/);
+  assert.match(script,/SHOPDM_VERIFY_EMAIL/);
+  assert.match(script,/SHOPDM_ALLOW_PRODUCTION_EMAIL_VERIFY/);
+  assert.doesNotMatch(script,/DELETE\s+FROM|TRUNCATE\s+|DROP\s+/i);
+});
 test('migration error rolls back and releases the same connection',async()=>{
   const calls=[];
   const client={query:async sql=>{

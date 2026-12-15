@@ -4548,7 +4548,9 @@
             return;
           }
           openAuthModal('verify');
-          infoBox.textContent = regRes.message || 'Account created! Check your inbox to verify your email.';
+          infoBox.textContent = regRes.emailSent === false
+            ? "We couldn't send the email. Try again in a minute."
+            : (regRes.message || 'Account created! Check your inbox to verify your email.');
           infoBox.classList.remove('hidden');
           return;
         }
@@ -4628,7 +4630,8 @@
         }
         if (err.code === 'EMAIL_EXISTS') openAuthModal('login');
         if (authMode===submitMode) retryButton.classList.remove('hidden');
-        if(err.code==='NO_CONNECTION'||err.code==='INVALID_API'||err.status>=500||err.status===404) errBox.textContent=connectionMessage(err);
+        if(err.code==='EMAIL_NOT_VERIFIED') errBox.textContent='Please verify your email first. Use the Resend verification code button below.';
+        else if(err.code==='NO_CONNECTION'||err.code==='INVALID_API'||err.status>=500||err.status===404) errBox.textContent=connectionMessage(err);
         else if(proof && err.status===401) errBox.textContent='Google sign-in failed. Please try again.';
         else if(err.code==='INVALID_CREDENTIALS'||(submitMode==='login'&&err.status===401)) errBox.textContent='Email or password is wrong.';
         else if(err.code==='RATE_LIMITED'||err.status===429){

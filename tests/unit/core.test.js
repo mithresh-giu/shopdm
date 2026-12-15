@@ -231,9 +231,13 @@ test('unlabeled chat with a masked phone keeps the order editable and requires t
   assert.ok(result.missing_fields.includes('phone'));
 });
 
-test('Brevo email client handles verification/reset/2FA/alerts and wraps delivery/network failures cleanly', async () => {
+test('Brevo email client handles verification/reset/2FA/alerts and wraps delivery/network failures cleanly', async (t) => {
   const cfg = { emailApiKey: 'test-brevo', emailFrom: 'noreply@shopdm.test', emailFromName: 'ShopDM' };
   const calls = [];
+  const acceptedLogs = [];
+  const warningLogs = [];
+  t.mock.method(console, 'info', line => acceptedLogs.push(JSON.parse(line)));
+  t.mock.method(console, 'warn', line => warningLogs.push(String(line)));
   const okClient = createEmailService({
     fetchImpl: async (url, opts) => {
       calls.push({ url, body: JSON.parse(opts.body) });
@@ -245,6 +249,7 @@ test('Brevo email client handles verification/reset/2FA/alerts and wraps deliver
   await okClient.sendAdminTwoFactorCode({ to: 'a@b.test', toName: 'A', code: '654321', cfg });
   await okClient.sendLoginAlert({ to: 'a@b.test', toName: 'A', cfg });
   assert.equal(calls.length, 4);
+  assert.deepEqual(acceptedLogs, Array(4).fill({ event:'email_provider_accepted', status:201 }));
 
   const errClient = createEmailService({
     fetchImpl: async () => ({ ok: false, status: 500 })
@@ -261,6 +266,29 @@ test('Brevo email client handles verification/reset/2FA/alerts and wraps deliver
     netErrClient.sendPasswordResetEmail({ to: 'a@b.test', toName: 'A', token: 'tok', cfg }),
     (err) => err.code === 'EMAIL_PROVIDER_ERROR' && err.statusCode === 502
   );
+  const rejectedClient = createEmailService({
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({ code: 'unauthorized', message: 'Unrecognised IP address 203.0.113.9 for a@b.test api-key fake-brevo-secret' })
+    })
+  });
+  await assert.rejects(
+    rejectedClient.sendVerificationEmail({ to: 'a@b.test', toName: 'A', token: 'verification-token-secret', cfg }),
+    err => err.code === 'EMAIL_PROVIDER_ERROR' && err.statusCode === 502 && err.message === "We couldn't send the email. Try again in a minute."
+  );
+  const log = warningLogs.join('\n');
+  assert.match(log, /"status":403/);
+  assert.match(log, /unrecognised IP address/i);
+  assert.doesNotMatch(log, /fake-brevo-secret|a@b\.test|verification-token-secret|203\.0\.113\.9/);
+
+  const missingKeyClient = createEmailService();
+  await assert.rejects(
+    missingKeyClient.sendVerificationEmail({ to:'a@b.test', token:'not-logged', cfg:{...cfg,emailApiKey:''} }),
+    err => err.code === 'EMAIL_NOT_CONFIGURED' && err.message === "We couldn't send the email. Try again in a minute."
+  );
+  assert.match(warningLogs.join('\n'), /email_not_configured/);
+  assert.doesNotMatch(warningLogs.join('\n'), /not-logged|test-brevo|a@b\.test/);
 });
 
 test('Gemini extractor handles Tamil/English dark-mode chat, delivery_instructions, quota 429, malformed JSON, and outages', async () => {
