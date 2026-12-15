@@ -2300,6 +2300,7 @@
           <input type="checkbox" id="authPhoneConsent" />
           <label for="authPhoneConsent">I agree to receive account verification, password recovery and optional sign-in codes by SMS. Standard carrier charges may apply.</label>
         </div>
+        <p class="modal-body hidden" id="authPhoneUnavailableNote" style="font-size:.82rem;margin:0;">Phone setup is temporarily unavailable. You can still sign up with email and add a phone later from Settings after SMS is configured.</p>
         <div class="field" id="authEmailField">
           <label for="authEmail">Email *</label>
           <input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="seller@example.com" />
@@ -4160,8 +4161,10 @@
       document.getElementById('authNewPasswordField').classList.toggle('hidden', !isReset);
       document.getElementById('auth2faField').classList.toggle('hidden', !is2fa);
       document.getElementById('authShopFields').classList.toggle('hidden', !isRegister);
-      document.getElementById('authPhoneField').classList.toggle('hidden', !isRegister);
-      document.getElementById('authPhoneConsentField').classList.toggle('hidden', !isRegister);
+      var phoneSmsReady = apiState.smsConfigured && apiState.phoneEncryptionConfigured;
+      document.getElementById('authPhoneField').classList.toggle('hidden', !isRegister || !phoneSmsReady);
+      document.getElementById('authPhoneConsentField').classList.toggle('hidden', !isRegister || !phoneSmsReady);
+      document.getElementById('authPhoneUnavailableNote').classList.toggle('hidden', !isRegister || phoneSmsReady);
       document.getElementById('authPasswordStrength').classList.toggle('hidden', !isRegister);
       document.getElementById('authTermsField').classList.toggle('hidden', !isRegister);
       document.getElementById('authTerms').required = isRegister;
@@ -5621,7 +5624,14 @@
         document.getElementById('accountPhoneCodeField').classList.toggle('hidden', Boolean(apiState.user.phoneVerified));
         document.getElementById('verifyPhoneBtn').classList.toggle('hidden', Boolean(apiState.user.phoneVerified) || !apiState.user.phone);
         document.getElementById('savePhoneSendBtn').textContent = apiState.user.phone && !apiState.user.phoneVerified ? 'Resend SMS code' : 'Save & send code';
-        document.getElementById('accountPhoneStatus').textContent = apiState.user.phoneVerified
+        var phoneSmsReady = apiState.smsConfigured && apiState.phoneEncryptionConfigured;
+        document.getElementById('accountPhoneInput').disabled = !phoneSmsReady;
+        document.getElementById('accountPhoneCode').disabled = !phoneSmsReady;
+        document.getElementById('savePhoneSendBtn').disabled = !phoneSmsReady;
+        document.getElementById('verifyPhoneBtn').disabled = !phoneSmsReady;
+        document.getElementById('accountPhoneStatus').textContent = !phoneSmsReady
+          ? 'Phone setup is unavailable until SMS and phone encryption are configured in ShopDM.'
+          : apiState.user.phoneVerified
           ? 'Verified phone: ' + (apiState.user.phone || '')
           : apiState.user.phone ? 'Phone saved. Verify it to use SMS recovery or SMS 2FA.'
             : (apiState.smsConfigured && apiState.phoneEncryptionConfigured ? 'SMS codes are ready when you add a number.' : 'SMS or phone encryption is not configured yet.');
