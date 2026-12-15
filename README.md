@@ -55,7 +55,7 @@ Configure secrets **only** in local `.env` (for dev/migrations) or in **Netlify 
 
 1. Create a PostgreSQL database (separate databases for staging and production).
 2. Create a non-owner runtime login role named `shopdm_runtime`.
-3. In a trusted local shell, set owner credentials temporarily and apply all 6 migrations:
+3. In a trusted local shell, set owner credentials temporarily and apply all migrations (currently 7):
    ```bash
    set MIGRATION_DATABASE_URL=postgresql://owner:password@host/dbname?sslmode=require
    set ENCRYPTION_KEY=<64-hex-chars>
