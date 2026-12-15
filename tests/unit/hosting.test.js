@@ -53,6 +53,8 @@ test('remote TLS stays verified with provider options and misleading database na
 });
 test('Netlify Database connection API is preferred in Functions and local DATABASE_URL remains supported', () => {
   assert.equal(resolveDatabaseUrl({databaseUrl:'postgres://old.example/shop'}, {NETLIFY:'true'}, ()=>'postgres://native.example/shop'), 'postgres://native.example/shop');
+  assert.equal(resolveDatabaseUrl({databaseUrl:'',isProduction:true}, {NODE_ENV:'production'}, ()=>'postgres://native-runtime.example/shop'), 'postgres://native-runtime.example/shop');
+  assert.equal(resolveDatabaseUrl({databaseUrl:'postgres://external.example/shop',isProduction:true}, {DATABASE_URL:'postgres://external.example/shop'}, ()=>'postgres://unused.example/shop'), 'postgres://external.example/shop');
   assert.equal(resolveDatabaseUrl({databaseUrl:''}, {NETLIFY:'true',NETLIFY_DB_URL:'postgres://native-env.example/shop'}, () => { throw Error('runtime resolver unavailable'); }), 'postgres://native-env.example/shop');
   assert.equal(resolveDatabaseUrl({databaseUrl:'postgres://local.example/shop'}, {NETLIFY:'false'}), 'postgres://local.example/shop');
   assert.equal(resolveDatabaseUrl({databaseUrl:''}, {NETLIFY:'false',NETLIFY_DB_URL:'postgres://netlify.example/shop'}), 'postgres://netlify.example/shop');
