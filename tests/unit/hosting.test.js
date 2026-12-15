@@ -78,6 +78,8 @@ test('email diagnostics are registered, login has an explicit unverified state, 
   const page = fs.readFileSync('index.html','utf8');
   assert.match(page,/Please verify your email first\./);
   assert.match(page,/regRes\.emailSent === false/);
+  assert.match(page,/If an account exists for ' \+ authResetEmail/);
+  assert.match(page,/resetPayload\.code = resetInput/);
   const script = fs.readFileSync('scripts/verify-email-once.js','utf8');
   assert.match(script,/WHERE id = \$1 AND email = \$2 AND email_verified = FALSE/);
   assert.match(script,/SHOPDM_VERIFY_EMAIL/);

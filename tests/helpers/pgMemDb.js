@@ -73,8 +73,8 @@ function createTestEmailSpy() {
       sent.push({ type: 'VERIFY_EMAIL', to, toName, token });
       return { ok: true };
     },
-    async sendPasswordResetEmail({ to, toName, token }) {
-      sent.push({ type: 'RESET_PASSWORD', to, toName, token });
+    async sendPasswordResetEmail({ to, toName, code }) {
+      sent.push({ type: 'RESET_PASSWORD', to, toName, code });
       return { ok: true };
     },
     async sendAdminTwoFactorCode({ to, toName, code }) {

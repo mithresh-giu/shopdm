@@ -2327,7 +2327,7 @@
         </div>
         <div class="btn-row">
           <button type="button" class="text-link-btn hidden" id="authResendVerifyBtn">Resend verification email</button>
-          <button type="button" class="text-link-btn hidden" id="authHaveResetTokenBtn">I already have a reset token</button>
+          <button type="button" class="text-link-btn hidden" id="authHaveResetTokenBtn">I already have a reset code</button>
         </div>
         <div class="field-error auth-error-tag" id="authErrorBox" role="alert" aria-live="assertive"></div>
         <button type="button" class="text-link-btn hidden" id="authRetry">Retry</button>
@@ -4043,6 +4043,7 @@
     var loginRetryCountdown = 0;
     var loginRetryTimer = null;
     var pendingRememberMe = true;
+    var authResetEmail = '';
     function openAuthModal(mode) {
       document.getElementById('authRetry').classList.add('hidden');
       document.getElementById('connectionRow').classList.toggle('hidden',mode && mode!=='login');
@@ -4072,7 +4073,9 @@
         verify:'Paste the verification code from your email to finish setting up.', forgot:'Enter your email and we’ll send a password reset code.',
         reset:'Paste your reset code and choose a new password.', '2fa':'Enter the six-digit code sent to your email.'};
       document.getElementById('authModalTitle').textContent = titles[authMode];
-      document.getElementById('authModalSubtitle').textContent = descriptions[authMode];
+      document.getElementById('authModalSubtitle').textContent = authMode === 'reset' && authResetEmail
+        ? descriptions[authMode] + ' Code for ' + authResetEmail + '.'
+        : descriptions[authMode];
       var password = document.getElementById('authPassword');
       password.autocomplete = isRegister ? 'new-password' : 'current-password';
       password.minLength = isRegister ? 8 : 1;
@@ -4091,7 +4094,10 @@
       document.getElementById('authTokenField').classList.toggle('hidden', !(isVerify || isReset));
       document.getElementById('authTokenLabel').textContent = isVerify ? 'Verification code *' : 'Password reset code *';
       document.getElementById('authTokenInput').autocomplete = 'off';
-      document.getElementById('authTokenInput').placeholder = 'Paste the code from your email';
+      document.getElementById('authTokenInput').placeholder = isReset
+        ? 'Enter the 6-digit code from your email'
+        : 'Paste the verification token from your email';
+      document.getElementById('authTokenInput').inputMode = isReset ? 'numeric' : 'text';
       document.getElementById('authNewPasswordField').classList.toggle('hidden', !isReset);
       document.getElementById('auth2faField').classList.toggle('hidden', !is2fa);
       document.getElementById('authShopFields').classList.toggle('hidden', !isRegister);
@@ -4338,7 +4344,10 @@
     document.getElementById('authCreateLink').addEventListener('click', function () { openAuthModal('register'); });
     document.getElementById('authBackLoginLink').addEventListener('click', function () { openAuthModal('login'); });
     document.getElementById('authForgotLink').addEventListener('click', function () { openAuthModal('forgot'); });
-    document.getElementById('authHaveResetTokenBtn').addEventListener('click', function () { openAuthModal('reset'); });
+    document.getElementById('authHaveResetTokenBtn').addEventListener('click', function () {
+      authResetEmail = document.getElementById('authEmail').value.trim().toLowerCase();
+      openAuthModal('reset');
+    });
     function startResendCountdown() {
       clearInterval(resendTimer);
       resendCountdown=60;
@@ -4567,23 +4576,30 @@
         }
 
         if (authMode === 'forgot') {
-          var fRes = await apiFetch('/api/auth/forgot-password', {
+          var requestedResetEmail = document.getElementById('authEmail').value.trim().toLowerCase();
+          await apiFetch('/api/auth/forgot-password', {
             method: 'POST',
-            body: JSON.stringify({ email: document.getElementById('authEmail').value.trim() })
+            body: JSON.stringify({ email: requestedResetEmail })
           });
+          authResetEmail = requestedResetEmail;
           openAuthModal('reset');
-          infoBox.textContent = fRes.message || 'If an account exists for that email, a password reset link or code has been sent.';
+          infoBox.textContent = 'If an account exists for ' + authResetEmail + ', a 6-digit password reset code has been sent to that email.';
           infoBox.classList.remove('hidden');
           return;
         }
 
         if (authMode === 'reset') {
+          var resetInput = document.getElementById('authTokenInput').value.trim();
+          var resetPayload = { newPassword: document.getElementById('authNewPassword').value };
+          if (/^\d{6}$/.test(resetInput)) {
+            resetPayload.email = authResetEmail;
+            resetPayload.code = resetInput;
+          } else {
+            resetPayload.token = resetInput;
+          }
           var rRes = await apiFetch('/api/auth/reset-password', {
             method: 'POST',
-            body: JSON.stringify({
-              token: document.getElementById('authTokenInput').value.trim(),
-              newPassword: document.getElementById('authNewPassword').value
-            })
+            body: JSON.stringify(resetPayload)
           });
           openAuthModal('login');
           infoBox.textContent = rRes.message || 'Password updated! Log in with your new password.';

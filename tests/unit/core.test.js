@@ -11,7 +11,8 @@ const {
   toDbStatuses,
   toUiStatus,
   escapeCsvCell,
-  orderCreateSchema
+  orderCreateSchema,
+  resetPasswordSchema
 } = require('../../lib/validation');
 const { getUserEntitlements, assertCanCreateOrder, assertCanRunAi } = require('../../lib/plans');
 const { normalizeExtractionResult, createAiExtractor } = require('../../lib/ai');
@@ -52,6 +53,8 @@ function loadParseChatTextFromFrontend() {
 }
 
 test('Validation helpers handle Indian phones, PIN codes, COD rules, and CSV escaping', () => {
+  assert.equal(resetPasswordSchema.safeParse({ email: 'a@b.test', code: '001234', newPassword: 'NewPassword123!' }).success, true);
+  assert.equal(resetPasswordSchema.safeParse({ email: 'a@b.test', code: '12345', newPassword: 'NewPassword123!' }).success, false);
   assert.equal(normalizeIndianPhone('+91 98765-43210'), '9876543210');
   assert.equal(normalizeIndianPhone('09876543210'), '9876543210');
   assert.equal(normalizeIndianPhone('12345'), '12345');
@@ -245,10 +248,12 @@ test('Brevo email client handles verification/reset/2FA/alerts and wraps deliver
     }
   });
   await okClient.sendVerificationEmail({ to: 'a@b.test', toName: 'A', token: 'tok123', cfg });
-  await okClient.sendPasswordResetEmail({ to: 'a@b.test', toName: 'A', token: 'rst123', cfg });
+  await okClient.sendPasswordResetEmail({ to: 'a@b.test', toName: 'A', code: '123456', cfg });
   await okClient.sendAdminTwoFactorCode({ to: 'a@b.test', toName: 'A', code: '654321', cfg });
   await okClient.sendLoginAlert({ to: 'a@b.test', toName: 'A', cfg });
   assert.equal(calls.length, 4);
+  assert.equal(calls[1].body.to[0].email, 'a@b.test');
+  assert.match(calls[1].body.textContent, /6-digit ShopDM password reset code is: 123456/);
   assert.deepEqual(acceptedLogs, Array(4).fill({ event:'email_provider_accepted', status:201 }));
 
   const errClient = createEmailService({
@@ -263,7 +268,7 @@ test('Brevo email client handles verification/reset/2FA/alerts and wraps deliver
     fetchImpl: async () => { throw new Error('network timeout'); }
   });
   await assert.rejects(
-    netErrClient.sendPasswordResetEmail({ to: 'a@b.test', toName: 'A', token: 'tok', cfg }),
+    netErrClient.sendPasswordResetEmail({ to: 'a@b.test', toName: 'A', code: '123456', cfg }),
     (err) => err.code === 'EMAIL_PROVIDER_ERROR' && err.statusCode === 502
   );
   const rejectedClient = createEmailService({

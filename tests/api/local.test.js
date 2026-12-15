@@ -28,9 +28,9 @@ test('local HTTP server keeps users, sessions and orders after restart, with a p
   }
   async function request(route, body, expected = 200) {
     const res = await fetch(base + '/api/' + route, {
-      method: body ? 'POST' : 'GET', headers: {cookie,origin:base,'content-type':'application/json'},
+      method: body ? 'POST' : 'GET', headers: {cookie,origin:base,connection:'close','content-type':'application/json'},
       body: JSON.stringify(body)
-    }).catch(error=>{throw Error(route+': '+error.message);});
+    }).catch(error=>{throw Error(route+': '+error.message+(error.cause?.code?' ['+error.cause.code+']':''));});
     const json = await res.json();
     assert.equal(res.status,expected,route + ' ' + (json.error?.code || ''));
     const cookies = res.headers.getSetCookie();
@@ -101,8 +101,8 @@ test('local HTTP server keeps users, sessions and orders after restart, with a p
     assert.equal(cliVerify.status, 0, cliVerify.stderr);
     assert.match(cliVerify.stdout, /Recovery verified/);
     await request('auth/forgot-password',{email:credentials.email});
-    const reset = inbox().match(/<code>([a-f0-9]{48})<\/code>/)[1];
-    await request('auth/reset-password',{token:reset,newPassword:randomUUID()});
+    const reset = inbox().match(/<h2>(\d{6})<\/h2>/)[1];
+    await request('auth/reset-password',{email:credentials.email,code:reset,newPassword:randomUUID()});
     await request('auth/me',undefined,401);
   } finally {
     await stop();

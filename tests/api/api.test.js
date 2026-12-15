@@ -190,9 +190,36 @@ test('Auth security: email verification, httpOnly cookie, reset password, and ra
     });
     assert.equal(forgot.status, 200);
     const resetMail = srv.emailService.sent.find((m) => m.type === 'RESET_PASSWORD');
+    assert.equal(resetMail.to, 'ananya@shop.test');
+    assert.match(resetMail.code, /^\d{6}$/);
+    const wrongEmailReset = await c.req('/api/auth/reset-password', {
+      method: 'POST',
+      json: { email: 'different@shop.test', code: resetMail.code, newPassword: 'NewPassword456!' }
+    });
+    assert.equal(wrongEmailReset.status, 400);
+    const wrongCode = resetMail.code === '999999' ? '000000' : '999999';
+    for (let i = 0; i < 5; i++) {
+      const failedReset = await c.req('/api/auth/reset-password', {
+        method: 'POST',
+        json: { email: 'ananya@shop.test', code: wrongCode, newPassword: 'NewPassword456!' }
+      });
+      assert.equal(failedReset.status, 400);
+    }
+    const lockedReset = await c.req('/api/auth/reset-password', {
+      method: 'POST',
+      json: { email: 'ananya@shop.test', code: resetMail.code, newPassword: 'NewPassword456!' }
+    });
+    assert.equal(lockedReset.status, 400);
+
+    const secondForgot = await c.req('/api/auth/forgot-password', {
+      method: 'POST',
+      json: { email: 'ananya@shop.test' }
+    });
+    assert.equal(secondForgot.status, 200);
+    const currentResetMail = srv.emailService.sent.filter((m) => m.type === 'RESET_PASSWORD').at(-1);
     const resetRes = await c.req('/api/auth/reset-password', {
       method: 'POST',
-      json: { token: resetMail.token, newPassword: 'NewPassword456!' }
+      json: { email: 'ananya@shop.test', code: currentResetMail.code, newPassword: 'NewPassword456!' }
     });
     assert.equal(resetRes.status, 200);
     assert.equal((await c.req('/api/auth/me')).status,401);
