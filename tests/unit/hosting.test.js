@@ -68,6 +68,25 @@ test('Netlify site and branch must match, with no preview deployments',()=>{
   assert.throws(()=>checkTarget({...env,CONTEXT:'deploy-preview'}));
 });
 
+test('Netlify origin defaults to the canonical site when APP_URL is absent',()=>{
+  const { getConfig } = require('../../lib/config');
+  const keys = ['NETLIFY','APP_URL','URL'];
+  const previous = Object.fromEntries(keys.map(key => [key,process.env[key]]));
+  try {
+    process.env.NETLIFY = 'true';
+    delete process.env.APP_URL;
+    process.env.URL = 'https://deploy-preview--shopdm.netlify.app';
+    assert.equal(getConfig().appUrl,'https://shopdm.netlify.app');
+    process.env.APP_URL = 'https://custom.example';
+    assert.equal(getConfig().appUrl,'https://custom.example');
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
 test('published pages use external scripts and never persist account data in localStorage',()=>{
   const config = fs.readFileSync('netlify.toml','utf8');
   const scripts = config.match(/script-src ([^;]+)/)[1];
