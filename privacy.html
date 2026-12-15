@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — ShopDM</title>
+  <style>
+    body {
+      margin: 0;
+      background: #F4EFE4;
+      color: #171412;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      padding: 24px 16px 48px;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      background: #FCF9F2;
+      border: 2px solid #171412;
+      box-shadow: 4px 4px 0 #171412;
+      padding: 28px 24px;
+    }
+    h1 { margin-top: 0; font-size: 2rem; }
+    h2 { margin-top: 22px; font-size: 1.2rem; }
+    a { color: #2438E8; font-weight: 700; }
+    .note {
+      background: #CFF24D;
+      border: 2px solid #171412;
+      padding: 14px;
+      margin: 16px 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p><a href="/">← Back to ShopDM Parcel Desk</a></p>
+    <h1>Privacy Policy</h1>
+    <p><strong>Effective Date:</strong> December 2026</p>
+
+    <div class="note">
+      <strong>What we store and why (in plain words):</strong>
+      <ul>
+        <li>If you choose Google, ShopDM uses your verified email and provider account identifier to find your shop. We store that identifier for future sign-ins. We do not store provider access or refresh tokens.</li>
+        <li><strong>Your Seller Account:</strong> Name, email address, bcrypt-hashed password, shop name, and optional UPI ID — used solely to authenticate you and format your WhatsApp payment reminders.</li>
+        <li><strong>Your Orders:</strong> Customer name, mobile number, item, size, quantity, price, address, PIN code, and order status — stored in PostgreSQL isolated to your shop so only you can manage your parcels.</li>
+        <li><strong>Messages and screenshots</strong> ? Local chat reading runs in your browser. If you use AI, the server forwards your text or images to Google Gemini. The app records job status and timing without saving the uploaded images or chat transcript. Review the provider?s data terms before sharing customer information.</li>
+        <li><strong>Cookies</strong> ? ShopDM uses two HttpOnly, SameSite=Strict cookies for the current session and its renewal. No advertising cookies are used.</li>
+      </ul>
+    </div>
+
+    <h2>1. Data Ownership &amp; Tenant Isolation</h2>
+    <p>Seller access to orders, customer details and extraction jobs is limited to the signed-in shop. Customer names, phone numbers, addresses and PIN codes in orders are encrypted. The database also stores a keyed phone index for matching orders within each shop. Administrators can see account details and usage totals.</p>
+
+    <h2>2. Data Export &amp; Account Deletion</h2>
+    <p>You can export all of your orders as a CSV file anytime from the Orders screen or Settings, and you can permanently delete your account and all associated orders, shop settings, and extraction logs from Settings → <em>Delete My Account</em>.</p>
+
+    <h2>3. Transactional Email</h2>
+    <p>When configured, Brevo delivers verification links, password resets, sign-in notices and login codes. Administrator sign-ins require a code. In local preview mode these messages go to a private file on the server computer. The file resets on server restart.</p>
+  </main>
+</body>
+</html>

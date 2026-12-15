@@ -1,0 +1,22 @@
+node_modules/
+.env
+*.p8
+.netlify/
+test-results/
+playwright-report/
+
+dist/
+.env.*
+!.env.example
+*.log
+*.dump
+*.age
+ShopDM-*.zip
+
+# Additional private credentials
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json

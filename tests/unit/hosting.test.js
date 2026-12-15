@@ -1,0 +1,81 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { publicFiles, build } = require('../../scripts/build');
+const { connectionOptions } = require('../../lib/connection');
+const { runMigrations } = require('../../db/migrate');
+const { handleHealth } = require('../../lib/handlers/authHandlers');
+
+test('public build rejects configured secrets and private key material',()=>{
+  const {checkPublicContent} = require('../../scripts/build');
+  const secret = require('node:crypto').randomUUID();
+  assert.throws(()=>checkPublicContent('var token="'+secret+'"',{JWT_SECRET:secret}),/secret/);
+  assert.throws(()=>checkPublicContent('-----BEGIN PRIVATE KEY-----',{}),/secret/);
+  checkPublicContent('Read a message locally',{});
+});
+
+test('static allowlist excludes database, environment and source files', () => {
+  build();
+  const files = fs.readdirSync('dist', {recursive:true}).filter(f=>fs.statSync(path.join('dist',f)).isFile());
+  assert.deepEqual(files.map(f=>f.split(path.sep).join('/')).sort(), [...publicFiles].sort());
+  assert.ok(!publicFiles.some(f=>/env|lib|db\/|test|package/.test(f)));
+});
+test('every function has an API rewrite and a loadable handler', () => {
+  const config = fs.readFileSync('netlify.toml','utf8');
+  assert.match(config,/publish = "dist"/);
+  const routes = [...config.matchAll(/from = "(\/api\/[^"]+)"\s+to = "\/\.netlify\/functions\/([^"?]+)([^"]*)"/g)];
+  assert.deepEqual(routes.map(r=>r[2]+'.js').sort(),fs.readdirSync('netlify/functions').sort());
+  for (const [,route,name,query] of routes) {
+    assert.equal(typeof require('../../netlify/functions/'+name).handler,'function');
+    if (route.includes(':id')) assert.equal(query,'?id=:id');
+  }
+});
+test('remote TLS stays verified with provider options and misleading database names', () => {
+  const options=connectionOptions('postgresql://db.example/localhost?sslmode=require&channel_binding=require',true);
+  assert.equal(options.ssl.rejectUnauthorized,true);
+  assert.equal(new URL(options.connectionString).search,'');
+  assert.throws(()=>connectionOptions('postgres://localhost/shop',true));
+  assert.throws(()=>connectionOptions('postgres://remote.example/shop?ssl=false'));
+  assert.equal(connectionOptions('postgres://127.0.0.1/shop').ssl,false);
+});
+test('migration error rolls back and releases the same connection',async()=>{
+  const calls=[];
+  const client={query:async sql=>{
+    calls.push(sql);
+    if(sql.startsWith('SELECT version')) return {rows:[]};
+    if(sql.includes('CREATE TABLE IF NOT EXISTS users')) throw Error('ddl');
+  },release:()=>calls.push('release')};
+  await assert.rejects(runMigrations({connect:async()=>client}),/ddl/);
+  assert.deepEqual(calls.slice(-2),['ROLLBACK','release']);
+});
+test('database outage produces a failing health check',async()=>{
+  const response=await handleHealth({cfg:{},db:{query:async()=>{throw Error('offline')}}});
+  assert.equal(response.statusCode,503);
+  assert.equal(response.body.dbConnected,false);
+});
+
+test('Netlify site and branch must match, with no preview deployments',()=>{
+  const { checkTarget } = require('../../scripts/build');
+  const env = {NETLIFY:'true',CONTEXT:'production',BRANCH:'staging',SHOPDM_ENV:'staging'};
+  checkTarget(env);
+  checkTarget({...env,BRANCH:'main',SHOPDM_ENV:'production'});
+  assert.throws(()=>checkTarget({...env,BRANCH:'main'}));
+  assert.throws(()=>checkTarget({...env,CONTEXT:'deploy-preview'}));
+});
+
+test('published pages use external scripts and never persist account data in localStorage',()=>{
+  const config = fs.readFileSync('netlify.toml','utf8');
+  const scripts = config.match(/script-src ([^;]+)/)[1];
+  assert.doesNotMatch(scripts,/'unsafe-inline'|'unsafe-eval'/);
+  assert.match(config,/frame-ancestors 'none'/);
+  assert.match(config,/Strict-Transport-Security/);
+  for (const page of ['index','admin']) {
+    const html = fs.readFileSync('dist/'+page+'.html','utf8');
+    assert.doesNotMatch(html,/<script>|\son\w+=/i);
+    assert.ok(html.includes('src="/'+page+'.js"'));
+    const js = fs.readFileSync('dist/'+page+'.js','utf8');
+    assert.doesNotMatch(js,/localStorage\.setItem|\.innerHTML\s*=/);
+    assert.match(js,/\/api\/auth\/refresh/);
+  }
+});

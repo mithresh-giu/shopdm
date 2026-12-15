@@ -1,0 +1,24 @@
+{
+  "name": "ShopDM — The Parcel Desk",
+  "short_name": "ShopDM",
+  "description": "AI-powered order tracker for Instagram and WhatsApp sellers in India.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F4EFE4",
+  "theme_color": "#2438E8",
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

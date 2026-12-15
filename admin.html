@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopDM Admin Console — The Parcel Desk</title>
+  <link rel="stylesheet" href="/fonts.css" />
+  <style>
+    :root {
+      --cream: #F4EFE4;
+      --cream-dark: #EAE2D1;
+      --ink: #171412;
+      --ink-muted: #5A534C;
+      --cobalt: #2438E8;
+      --tangerine: #FF5A1F;
+      --lime: #CFF24D;
+      --white: #FCF9F2;
+      --border: 2px solid #171412;
+      --shadow: 4px 4px 0 #171412;
+      --shadow-sm: 2px 2px 0 #171412;
+      --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+      --font-body: 'Instrument Sans', system-ui, sans-serif;
+      --font-mono: 'DM Mono', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--cream);
+      color: var(--ink);
+      font-family: var(--font-body);
+      min-height: 100dvh;
+      padding: 20px 16px 48px;
+      background-image: radial-gradient(rgba(23,20,18,0.08) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    h1, h2, h3 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+    .mono { font-family: var(--font-mono); }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding-bottom: 16px; margin-bottom: 20px; border-bottom: var(--border);
+    }
+    .card {
+      background: var(--white); border: var(--border); box-shadow: var(--shadow); padding: 18px;
+    }
+    .card + .card { margin-top: 16px; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px;
+    }
+    .kpi-card { border: var(--border); box-shadow: var(--shadow-sm); padding: 14px; background: var(--white); }
+    .kpi-card.cobalt { background: var(--cobalt); color: var(--cream); }
+    .kpi-card.lime { background: var(--lime); }
+    .kpi-card.tangerine { background: var(--tangerine); }
+    .kpi-val { font-family: var(--font-display); font-size: 2.1rem; font-weight: 800; line-height: 1; margin-top: 6px; }
+    .btn {
+      min-height: 42px; padding: 8px 14px; border: var(--border); box-shadow: var(--shadow-sm);
+      background: var(--white); color: var(--ink); font-family: var(--font-body); font-weight: 700; font-size: 0.85rem;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none;
+    }
+    .btn:active { transform: translate(2px, 2px); box-shadow: none; }
+    .btn-cobalt { background: var(--cobalt); color: var(--cream); }
+    .btn-lime { background: var(--lime); }
+    .btn-primary { background: var(--tangerine); }
+    .btn-sm { min-height: 36px; padding: 6px 10px; font-size: 0.78rem; }
+    input, select, textarea {
+      width: 100%; min-height: 44px; padding: 9px 12px; background: var(--cream);
+      border: var(--border); font-family: var(--font-body); font-size: 0.92rem; color: var(--ink);
+    }
+    label { font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; display: block; margin-bottom: 4px; }
+    .field { margin-bottom: 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .tab-btn.active { background: var(--ink); color: var(--lime); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid rgba(23,20,18,0.18); text-align: left; vertical-align: top; }
+    th { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; background: var(--cream-dark); }
+    .badge {
+      display: inline-block; padding: 2px 6px; border: 1.5px solid var(--ink);
+      font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; background: var(--cream);
+    }
+    .badge.pro { background: var(--cobalt); color: var(--cream); }
+    .badge.launch { background: var(--lime); }
+    .badge.suspended { background: var(--tangerine); }
+    .hidden { display: none !important; }
+    .err { color: var(--tangerine); font-family: var(--font-mono); font-size: 0.78rem; margin-top: 6px; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--ink); color: var(--lime); padding: 10px 16px; border: 2px solid var(--ink);
+      font-family: var(--font-mono); font-size: 0.8rem; z-index: 90;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1 style="font-size: 1.8rem;">ShopDM Admin</h1>
+        <p class="mono" style="font-size: 0.76rem; color: var(--ink-muted);" id="adminSessionLine">Checking session...</p>
+      </div>
+      <div class="row">
+        <a href="/" class="btn btn-sm">← Seller Desk</a>
+        <button type="button" class="btn btn-sm hidden" id="adminLogoutBtn">Log out everywhere</button>
+      </div>
+    </header>
+
+    <!-- Gate: Sign In -->
+    <section id="adminLoginView" class="card hidden" style="max-width: 440px; margin: 32px auto;">
+      <h2 style="margin-bottom: 8px;">Admin Sign In</h2>
+      <p style="font-size: 0.88rem; color: var(--ink-muted); margin-bottom: 14px;">Sign in with your verified administrator account.</p>
+      <form id="adminLoginForm">
+        <div class="field">
+          <label for="admEmail">Email</label>
+          <input type="email" id="admEmail" required />
+        </div>
+        <div class="field">
+          <label for="admPassword">Password</label>
+          <input type="password" id="admPassword" required />
+        </div>
+        <div class="field hidden" id="adm2faField">
+          <label for="adm2faCode">6-Digit 2FA Email Code</label>
+          <input type="text" id="adm2faCode" maxlength="6" placeholder="123456" />
+        </div>
+        <div class="err" id="admLoginErr"></div>
+        <button type="submit" class="btn btn-cobalt" style="width: 100%; margin-top: 8px;">Sign In</button>
+      </form>
+    </section>
+
+    <!-- Gate: Claim First Admin -->
+    <section id="adminClaimView" class="card hidden" style="max-width: 480px; margin: 32px auto;">
+      <h2 style="margin-bottom: 8px;">First-Time Admin Setup</h2>
+      <p style="font-size: 0.9rem; color: var(--ink-muted); margin-bottom: 14px;">
+        To prevent unauthorized takeover, claiming initial admin rights requires both your verified <code>ADMIN_EMAIL</code> session and the server <code>ADMIN_SETUP_TOKEN</code>.
+      </p>
+      <form id="adminClaimForm">
+        <div class="field">
+          <label for="admSetupToken">ADMIN_SETUP_TOKEN</label>
+          <input type="password" id="admSetupToken" required placeholder="Enter server setup token" />
+        </div>
+        <div class="err" id="admClaimErr"></div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Claim Admin Access</button>
+      </form>
+    </section>
+
+    <!-- Main Admin Console -->
+    <main id="adminAppView" class="hidden">
+      <div class="tabs" role="tablist">
+        <button type="button" class="btn btn-sm tab-btn active" data-tab="overview">Overview</button>
+        <button type="button" class="btn btn-sm tab-btn" data-tab="users">Users &amp; Plans</button>
+        <button type="button" class="btn btn-sm tab-btn" data-tab="settings">Flags &amp; Settings</button>
+        <button type="button" class="btn btn-sm tab-btn" data-tab="logs">Audit &amp; Error Logs</button>
+      </div>
+
+      <!-- Tab: Overview -->
+      <section id="tab-overview">
+        <div class="kpi-grid">
+          <div class="kpi-card cobalt">
+            <div class="mono" style="font-size: 0.72rem;">TOTAL SELLERS</div>
+            <div class="kpi-val" id="ovUsers">0</div>
+          </div>
+          <div class="kpi-card lime">
+            <div class="mono" style="font-size: 0.72rem;">FOUNDING USERS</div>
+            <div class="kpi-val" id="ovFounding">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="mono" style="font-size: 0.72rem;">TOTAL ORDERS</div>
+            <div class="kpi-val" id="ovOrders">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="mono" style="font-size: 0.72rem;">AI TODAY / TOTAL</div>
+            <div class="kpi-val" id="ovAi">0 / 0</div>
+          </div>
+          <div class="kpi-card tangerine">
+            <div class="mono" style="font-size: 0.72rem;">ERRORS TODAY</div>
+            <div class="kpi-val" id="ovErrors">0</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-bottom: 12px;">Orders Per Day (Last 14 Days)</h2>
+          <div id="ovDailyList" class="mono" style="font-size: 0.84rem;"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Users -->
+      <section id="tab-users" class="hidden">
+        <div class="card">
+          <div class="row" style="justify-content: space-between; margin-bottom: 14px;">
+            <h2>Users &amp; Plans</h2>
+            <input type="search" id="admUserSearch" placeholder="Search name, email, shop..." style="max-width: 280px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User &amp; Shop</th>
+                  <th>Status</th>
+                  <th>Plan</th>
+                  <th>Usage</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admUsersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Settings -->
+      <section id="tab-settings" class="hidden">
+        <form id="admSettingsForm" class="card">
+          <h2 style="margin-bottom: 14px;">Launch Controls &amp; Limits</h2>
+
+          <div class="row" style="margin-bottom: 14px; justify-content: space-between; padding: 12px; border: 2px solid var(--ink); background: var(--lime);">
+            <div>
+              <strong>Free Launch Mode</strong>
+              <p style="font-size: 0.84rem;">When enabled, every seller gets unlimited orders and the launch AI cap. When disabled, launch accounts use Free Starter limits and Pro accounts keep Pro.</p>
+            </div>
+            <input type="checkbox" id="flagFreeLaunch" style="width: 24px; height: 24px;" />
+          </div>
+
+          <div class="row" style="margin-bottom: 14px; justify-content: space-between; padding: 12px; border: 2px solid var(--ink); background: var(--cream);">
+            <div>
+              <strong>AI Extraction Kill Switch</strong>
+              <p style="font-size: 0.84rem;">Turn Gemini text &amp; screenshot extraction ON or OFF globally.</p>
+            </div>
+            <input type="checkbox" id="flagAiEnabled" style="width: 24px; height: 24px;" />
+          </div>
+
+          <div class="field">
+            <label for="flagAnnouncement">Seller Announcement Banner (leave blank to hide)</label>
+            <input type="text" id="flagAnnouncement" placeholder="e.g. Scheduled maintenance tonight at 11 PM IST" />
+          </div>
+
+          <h3 style="margin: 18px 0 10px;">Per-Plan Limits</h3>
+          <div id="admPlanLimitsGrid" class="kpi-grid"></div>
+
+          <button type="submit" class="btn btn-cobalt">Save System Settings</button>
+        </form>
+
+        <div class="card">
+          <h2 style="margin-bottom: 8px;">Admin security</h2>
+          <p style="font-size: 0.88rem; color: var(--ink-muted); margin-bottom: 12px;">
+            Each admin sign-in requires a six-digit email code.
+          </p>
+        </div>
+      </section>
+
+      <!-- Tab: Logs -->
+      <section id="tab-logs" class="hidden">
+        <div class="card">
+          <h2 style="margin-bottom: 12px;">Admin Audit Log</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+              <tbody id="admAuditBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2 style="margin-bottom: 12px;">Server Error Log</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Endpoint</th><th>Code</th><th>Message</th></tr></thead>
+              <tbody id="admErrorBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast hidden" id="admToast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      var challengeToken = null;
+      var currentMe = null;
+      var currentOverview = null;
+
+      function toast(msg) {
+        var t = document.getElementById('admToast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        setTimeout(function () { t.classList.add('hidden'); }, 2600);
+      }
+
+      var refreshing;
+      async function sessionFetch(url, options) {
+        var response = await fetch(url,options);
+        if (response.status !== 401 || (url.startsWith('/api/auth/') && !['/api/auth/me','/api/auth/2fa/toggle','/api/auth/account'].includes(url))) return response;
+        if (!refreshing) {
+          refreshing = fetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'})
+            .finally(function(){ refreshing = null; });
+        }
+        if ((await refreshing).ok) return fetch(url,options);
+        return response;
+      }
+
+      async function api(url, opts) {
+        var res = await sessionFetch(url, Object.assign({
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        }, opts || {}));
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          throw new Error((data.error && data.error.message) || ('Error ' + res.status));
+        }
+        return data;
+      }
+
+      function el(tag, text, cls) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = String(text);
+        return n;
+      }
+
+      function showView(viewId) {
+        ['adminLoginView', 'adminClaimView', 'adminAppView'].forEach(function (id) {
+          document.getElementById(id).classList.toggle('hidden', id !== viewId);
+        });
+      }
+
+      async function loadAdminData() {
+        var q = document.getElementById('admUserSearch').value.trim();
+        var results = await Promise.all([
+          api('/api/admin/overview'),
+          api('/api/admin/users' + (q ? '?q=' + encodeURIComponent(q) : '')),
+          api('/api/admin/logs')
+        ]);
+        currentOverview = results[0];
+        renderOverview(results[0]);
+        renderUsers(results[1].users || []);
+        renderSettings(results[0]);
+        renderLogs(results[2]);
+      }
+
+      function renderOverview(ov) {
+        document.getElementById('ovUsers').textContent = String(ov.totalUsers);
+        document.getElementById('ovFounding').textContent = String(ov.foundingUsers);
+        document.getElementById('ovOrders').textContent = String(ov.totalOrders);
+        document.getElementById('ovAi').textContent = ov.aiExtractionsToday + ' / ' + ov.aiExtractionsTotal;
+        document.getElementById('ovErrors').textContent = String(ov.errorsToday);
+
+        var daily = document.getElementById('ovDailyList');
+        daily.textContent = '';
+        if (!ov.ordersPerDay || !ov.ordersPerDay.length) {
+          daily.textContent = 'No orders recorded in the last 14 days.';
+          return;
+        }
+        ov.ordersPerDay.forEach(function (d) {
+          daily.appendChild(el('div', d.date + ' : ' + d.count + ' order(s)'));
+        });
+      }
+
+      function renderUsers(users) {
+        var tbody = document.getElementById('admUsersBody');
+        tbody.textContent = '';
+        users.forEach(function (u) {
+          var tr = document.createElement('tr');
+
+          var td1 = document.createElement('td');
+          td1.appendChild(el('strong', u.name + ' (' + u.shopName + ')'));
+          td1.appendChild(el('div', u.email, 'mono'));
+          if (u.isFoundingUser) td1.appendChild(el('span', 'Founding user', 'badge launch'));
+          if (u.role === 'ADMIN') td1.appendChild(el('span', 'ADMIN', 'badge pro'));
+          tr.appendChild(td1);
+
+          var td2 = document.createElement('td');
+          td2.appendChild(el('span', u.status, 'badge ' + (u.status === 'SUSPENDED' ? 'suspended' : '')));
+          tr.appendChild(td2);
+
+          var td3 = document.createElement('td');
+          td3.appendChild(el('span', u.planCode, 'badge ' + (u.planCode === 'PRO' ? 'pro' : 'launch')));
+          tr.appendChild(td3);
+
+          var td4 = document.createElement('td');
+          td4.textContent = u.orderCount + ' orders · ' + u.aiCount + ' AI';
+          tr.appendChild(td4);
+
+          var td5 = document.createElement('td');
+          var row = el('div', '', 'row');
+
+          var sel = document.createElement('select');
+          sel.style.cssText = 'width:auto;min-height:36px;padding:4px 8px;font-size:0.78rem;';
+          ['FREE_LAUNCH', 'FREE', 'PRO'].forEach(function (p) {
+            var opt = el('option', p);
+            opt.value = p;
+            if (p === u.planCode) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.addEventListener('change', async function () {
+            try {
+              await api('/api/admin/users/' + encodeURIComponent(u.id) + '/action', {
+                method: 'PATCH',
+                body: JSON.stringify({ action: 'set_plan', planCode: sel.value })
+              });
+              toast('Plan updated to ' + sel.value);
+              await loadAdminData();
+            } catch (err) { toast(err.message); }
+          });
+          row.appendChild(sel);
+
+          var resetBtn = el('button', 'Reset Plan', 'btn btn-sm');
+          resetBtn.type = 'button';
+          resetBtn.addEventListener('click', async function () {
+            try {
+              await api('/api/admin/users/' + encodeURIComponent(u.id) + '/action', {
+                method: 'PATCH',
+                body: JSON.stringify({ action: 'reset_plan' })
+              });
+              toast('Plan reset');
+              await loadAdminData();
+            } catch (err) { toast(err.message); }
+          });
+          row.appendChild(resetBtn);
+
+          var suspBtn = el('button', u.status === 'SUSPENDED' ? 'Restore' : 'Suspend', 'btn btn-sm ' + (u.status === 'SUSPENDED' ? 'btn-lime' : 'btn-primary'));
+          suspBtn.type = 'button';
+          suspBtn.addEventListener('click', async function () {
+            try {
+              await api('/api/admin/users/' + encodeURIComponent(u.id) + '/action', {
+                method: 'PATCH',
+                body: JSON.stringify({ action: u.status === 'SUSPENDED' ? 'restore' : 'suspend' })
+              });
+              toast('User status updated');
+              await loadAdminData();
+            } catch (err) { toast(err.message); }
+          });
+          row.appendChild(suspBtn);
+
+          var delBtn = el('button', 'Delete', 'btn btn-sm');
+          delBtn.type = 'button';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete user ' + u.email + ' and all their shop data?')) return;
+            try {
+              await api('/api/admin/users/' + encodeURIComponent(u.id) + '/action', {
+                method: 'PATCH',
+                body: JSON.stringify({ action: 'delete' })
+              });
+              toast('User deleted');
+              await loadAdminData();
+            } catch (err) { toast(err.message); }
+          });
+          row.appendChild(delBtn);
+
+          td5.appendChild(row);
+          tr.appendChild(td5);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function renderSettings(ov) {
+        document.getElementById('flagFreeLaunch').checked = Boolean(ov.flags.freeLaunchMode);
+        document.getElementById('flagAiEnabled').checked = Boolean(ov.flags.aiEnabled);
+        document.getElementById('flagAnnouncement').value = ov.flags.announcementBanner || '';
+
+        var grid = document.getElementById('admPlanLimitsGrid');
+        grid.textContent = '';
+        (ov.plans || []).forEach(function (p) {
+          var box = el('div', '', 'kpi-card');
+          box.appendChild(el('strong', p.code + ' (' + p.name + ')'));
+          var f1 = el('div', '', 'field');
+          f1.style.marginTop = '8px';
+          f1.appendChild(el('label', 'Monthly Order Limit (blank = unlimited)'));
+          var inOrd = document.createElement('input');
+          inOrd.type = 'number';
+          inOrd.min = '1';
+          inOrd.max = '100000';
+          inOrd.disabled = p.code === 'FREE_LAUNCH';
+          inOrd.setAttribute('aria-label',p.name + ' monthly orders');
+          inOrd.value = p.monthlyOrderLimit === null ? '' : String(p.monthlyOrderLimit);
+          inOrd.setAttribute('data-plan-order', p.code);
+          f1.appendChild(inOrd);
+          box.appendChild(f1);
+
+          var f2 = el('div', '', 'field');
+          f2.appendChild(el('label', 'Daily AI Cap'));
+          var inAi = document.createElement('input');
+          inAi.type = 'number';
+          inAi.min = '0';
+          inAi.max = '10000';
+          inAi.required = true;
+          inAi.setAttribute('aria-label',p.name + ' daily AI reads');
+          inAi.value = String(p.dailyAiLimit);
+          inAi.setAttribute('data-plan-ai', p.code);
+          f2.appendChild(inAi);
+          box.appendChild(f2);
+          grid.appendChild(box);
+        });
+
+
+      }
+
+      function renderLogs(logs) {
+        var ab = document.getElementById('admAuditBody');
+        ab.textContent = '';
+        (logs.auditLogs || []).forEach(function (l) {
+          var tr = document.createElement('tr');
+          tr.appendChild(el('td', new Date(l.created_at).toLocaleString(), 'mono'));
+          tr.appendChild(el('td', l.admin_email || '-'));
+          tr.appendChild(el('td', l.action, 'mono'));
+          tr.appendChild(el('td', (l.target_type || '') + ' ' + (l.target_id || '')));
+          tr.appendChild(el('td', JSON.stringify(l.details || {}), 'mono'));
+          ab.appendChild(tr);
+        });
+
+        var eb = document.getElementById('admErrorBody');
+        eb.textContent = '';
+        (logs.errorLogs || []).forEach(function (e) {
+          var tr = document.createElement('tr');
+          tr.appendChild(el('td', new Date(e.created_at).toLocaleString(), 'mono'));
+          tr.appendChild(el('td', e.endpoint, 'mono'));
+          tr.appendChild(el('td', e.error_code, 'mono'));
+          tr.appendChild(el('td', e.message));
+          eb.appendChild(tr);
+        });
+      }
+
+      async function boot() {
+        try {
+          currentMe = await api('/api/auth/me');
+          document.getElementById('adminLogoutBtn').classList.remove('hidden');
+          document.getElementById('adminSessionLine').textContent = 'Signed in: ' + currentMe.user.email + ' (' + currentMe.user.role + ')';
+          if (currentMe.user.role === 'ADMIN') {
+            showView('adminAppView');
+            await loadAdminData();
+          } else {
+            showView('adminClaimView');
+          }
+        } catch (_err) {
+          document.getElementById('adminSessionLine').textContent = 'Not signed in';
+          document.getElementById('adminLogoutBtn').classList.add('hidden');
+          showView('adminLoginView');
+        }
+      }
+
+      document.getElementById('adminLoginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var err = document.getElementById('admLoginErr');
+        err.textContent = '';
+        try {
+          if (challengeToken) {
+            await api('/api/auth/2fa/verify', {
+              method: 'POST',
+              body: JSON.stringify({
+                challengeToken: challengeToken,
+                code: document.getElementById('adm2faCode').value.trim()
+              })
+            });
+            challengeToken = null;
+            await boot();
+            return;
+          }
+          var res = await api('/api/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: document.getElementById('admEmail').value.trim(),
+              password: document.getElementById('admPassword').value
+            })
+          });
+          if (res.requiresTwoFactor) {
+            challengeToken = res.challengeToken;
+            document.getElementById('adm2faField').classList.remove('hidden');
+            document.querySelector('label[for="adm2faCode"]').textContent = res.message || 'Enter the 6-digit code';
+            document.getElementById('adm2faCode').focus();
+            return;
+          }
+          await boot();
+        } catch (ex) {
+          err.textContent = ex.message;
+        }
+      });
+
+      document.getElementById('adminClaimForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var err = document.getElementById('admClaimErr');
+        err.textContent = '';
+        try {
+          await api('/api/admin/claim', {
+            method: 'POST',
+            body: JSON.stringify({ setupToken: document.getElementById('admSetupToken').value.trim() })
+          });
+          document.getElementById('admSetupToken').value = '';
+          toast('Admin access activated!');
+          await boot();
+        } catch (ex) {
+          err.textContent = ex.message;
+        }
+      });
+
+      document.getElementById('adminLogoutBtn').addEventListener('click', async function () {
+        try {
+          await api('/api/auth/logout', { method: 'POST' });
+          window.location.replace('/admin');
+        } catch { toast('Logout failed. Check your connection and try again.'); }
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          ['overview', 'users', 'settings', 'logs'].forEach(function (t) {
+            document.getElementById('tab-' + t).classList.toggle('hidden', t !== target);
+          });
+        });
+      });
+
+      document.getElementById('admUserSearch').addEventListener('input', function () {
+        loadAdminData().catch(function (e) { toast(e.message); });
+      });
+
+      document.getElementById('admSettingsForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var plans = (currentOverview?.plans || []).map(function (p) {
+          var ordEl = document.querySelector('[data-plan-order="' + p.code + '"]');
+          var aiEl = document.querySelector('[data-plan-ai="' + p.code + '"]');
+          var rawOrd = ordEl && ordEl.value.trim();
+          return {
+            code: p.code,
+            monthlyOrderLimit: rawOrd ? parseInt(rawOrd, 10) : null,
+            dailyAiLimit: parseInt(aiEl.value, 10) || 0
+          };
+        });
+        try {
+          await api('/api/admin/settings', {
+            method: 'PUT',
+            body: JSON.stringify({
+              freeLaunchMode: document.getElementById('flagFreeLaunch').checked,
+              aiEnabled: document.getElementById('flagAiEnabled').checked,
+              announcementText: document.getElementById('flagAnnouncement').value.trim(),
+              plans: plans
+            })
+          });
+          toast('System settings saved!');
+          await loadAdminData();
+        } catch (ex) { toast(ex.message); }
+      });
+
+
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

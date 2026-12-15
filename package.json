@@ -1,0 +1,40 @@
+{
+  "name": "shopdm",
+  "version": "2.0.0",
+  "description": "ShopDM — The Parcel Desk: Serverless order tracker and AI DM extractor for Indian social sellers",
+  "scripts": {
+    "start": "node dev-server.js",
+    "build": "node scripts/build.js",
+    "dev": "node dev-server.js",
+    "db:migrate": "node db/migrate.js",
+    "backup:local": "node scripts/recovery.js backup",
+    "restore:verify": "node scripts/recovery.js verify",
+    "restore:local": "node scripts/recovery.js restore",
+    "backup:external": "node scripts/recovery.js external",
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:api": "node --test tests/api/*.test.js",
+    "test:e2e": "node --test tests/e2e/*.test.js",
+    "test": "node --test tests/unit/*.test.js tests/api/*.test.js tests/e2e/*.test.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/tam": "^1.0.0",
+    "bcryptjs": "^3.0.2",
+    "busboy": "^1.6.0",
+    "dotenv": "^16.5.0",
+    "google-auth-library": "^11.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.14.1",
+    "proper-lockfile": "^4.1.2",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.5",
+    "playwright": "^1.51.1"
+  }
+}

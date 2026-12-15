@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline — ShopDM Parcel Desk</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: #F4EFE4;
+      color: #171412;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      max-width: 440px;
+      background: #FCF9F2;
+      border: 2px solid #171412;
+      box-shadow: 4px 4px 0 #171412;
+      padding: 28px 22px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.8rem;
+    }
+    p {
+      color: #5A534C;
+      margin: 0 0 18px;
+      line-height: 1.5;
+    }
+    button {
+      min-height: 46px;
+      padding: 10px 18px;
+      background: #2438E8;
+      color: #F4EFE4;
+      border: 2px solid #171412;
+      box-shadow: 2px 2px 0 #171412;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>You are offline</h1>
+    <p>ShopDM can’t reach the server. Check your connection or restart your local server, then try again.</p>
+    <form action="/" method="get"><button type="submit">Try Again</button></form>
+  </main>
+</body>
+</html>
