@@ -7,6 +7,7 @@ const { connectionOptions } = require('../../lib/connection');
 const { runMigrations } = require('../../db/migrate');
 const { handleHealth } = require('../../lib/handlers/authHandlers');
 const { isDatabaseUnavailable } = require('../../lib/db');
+const { resolveDatabaseUrl } = require('../../lib/db');
 
 test('public build rejects configured secrets and private key material',()=>{
   const {checkPublicContent} = require('../../scripts/build');
@@ -49,6 +50,24 @@ test('remote TLS stays verified with provider options and misleading database na
   assert.throws(()=>connectionOptions('postgres://localhost/shop',true));
   assert.throws(()=>connectionOptions('postgres://remote.example/shop?ssl=false'));
   assert.equal(connectionOptions('postgres://127.0.0.1/shop').ssl,false);
+});
+test('Netlify Database connection API is preferred in Functions and local DATABASE_URL remains supported', () => {
+  assert.equal(resolveDatabaseUrl({databaseUrl:'postgres://old.example/shop'}, {NETLIFY:'true'}, ()=>'postgres://native.example/shop'), 'postgres://native.example/shop');
+  assert.equal(resolveDatabaseUrl({databaseUrl:'postgres://local.example/shop'}, {NETLIFY:'false'}), 'postgres://local.example/shop');
+  assert.equal(resolveDatabaseUrl({databaseUrl:''}, {NETLIFY:'false',NETLIFY_DB_URL:'postgres://netlify.example/shop'}), 'postgres://netlify.example/shop');
+  assert.throws(() => resolveDatabaseUrl({databaseUrl:''}, {NETLIFY:'true'}, () => { throw Error('not configured'); }), error => error.code === 'DATABASE_NOT_CONFIGURED');
+});
+test('native migrations preserve the existing SQL schema without destructive statements', () => {
+  const originalDir = path.resolve('db/migrations');
+  const netlifyDir = path.resolve('netlify/database/migrations');
+  const originals = fs.readdirSync(originalDir).filter(name => name.endsWith('.sql')).sort();
+  assert.deepEqual(fs.readdirSync(netlifyDir).sort(), originals);
+  for (const name of originals) {
+    const source = fs.readFileSync(path.join(originalDir,name),'utf8');
+    const native = fs.readFileSync(path.join(netlifyDir,name),'utf8');
+    assert.equal(native,source,name);
+    assert.doesNotMatch(native,/\b(DROP\s+(TABLE|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i,name);
+  }
 });
 test('migration error rolls back and releases the same connection',async()=>{
   const calls=[];

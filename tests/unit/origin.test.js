@@ -77,3 +77,14 @@ test('all deployed authentication functions share the production origin policy',
     assert.notEqual(response.statusCode, 403, name + ' rejected the trusted Origin');
   }
 });
+
+test('local development accepts only loopback origins on dynamic ports', async () => {
+  const endpoint = createEndpoint(async () => ({ body: { ok: true } }), {
+    getConfig: () => ({ isProduction: false, appUrl: 'http://localhost:4000' }),
+    db: { query: async () => ({ rows: [] }) }
+  });
+  const allowed = await endpoint({ httpMethod:'POST', path:'/api/auth/login', headers:{Origin:'http://127.0.0.1:59237'}, body:'{}' });
+  const rejected = await endpoint({ httpMethod:'POST', path:'/api/auth/login', headers:{Origin:'http://attacker.invalid:59237'}, body:'{}' });
+  assert.equal(allowed.statusCode,200);
+  assert.equal(rejected.statusCode,403);
+});
