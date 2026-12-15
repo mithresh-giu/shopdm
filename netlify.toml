@@ -50,6 +50,26 @@
   status = 200
 
 [[redirects]]
+  from = "/api/auth/phone/signup/send"
+  to = "/.netlify/functions/auth-phone-signup-send"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/phone/signup/verify"
+  to = "/.netlify/functions/auth-phone-signup-verify"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/phone/verify"
+  to = "/.netlify/functions/auth-phone-verify"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/phone"
+  to = "/.netlify/functions/auth-phone"
+  status = 200
+
+[[redirects]]
   from = "/api/auth/forgot-password"
   to = "/.netlify/functions/auth-forgot-password"
   status = 200

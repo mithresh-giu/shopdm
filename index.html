@@ -2049,9 +2049,34 @@
             <div class="btn-row">
               <button type="button" class="btn btn-primary btn-sm" id="openAuthFromSettingsBtn">Log In / Sign Up</button>
               <button type="button" class="btn btn-cobalt btn-sm hidden" id="settingsImportBtn">Import Local Orders</button>
-              <button type="button" class="btn btn-sm hidden" id="toggle2faBtn">Enable Email 2FA</button>
+              <label class="field hidden" id="twoFactorMethodField" style="margin:0; min-width:170px;">
+                <span>2FA code delivery</span>
+                <select id="twoFactorMethodSelect" aria-label="Two-factor delivery method">
+                  <option value="EMAIL">Email code</option>
+                  <option value="SMS">SMS code</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-sm hidden" id="toggle2faBtn">Enable 2FA</button>
               <a href="/admin" class="btn btn-lime btn-sm hidden" id="settingsAdminLink" style="text-decoration: none;">Open Admin Panel →</a>
               <button type="button" class="btn btn-sm hidden" id="logoutBtn">Log out everywhere</button>
+            </div>
+          </div>
+
+          <div class="block-card form-stack hidden" id="phoneSettingsCard">
+            <h2 class="section-heading" style="margin-bottom:0;">Phone &amp; SMS security</h2>
+            <p style="font-size:.9rem;color:var(--ink-muted);margin:0;">Add a phone for account verification, password recovery, and optional SMS two-factor codes. The number is encrypted in your account.</p>
+            <div class="field">
+              <label for="accountPhoneInput">Mobile number</label>
+              <input type="tel" id="accountPhoneInput" inputmode="tel" autocomplete="tel" placeholder="10-digit Indian mobile number" />
+            </div>
+            <div class="field hidden" id="accountPhoneCodeField">
+              <label for="accountPhoneCode">6-digit SMS code</label>
+              <input type="text" id="accountPhoneCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter the SMS code" />
+            </div>
+            <div class="field-error" id="accountPhoneStatus" role="status" aria-live="polite"></div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-cobalt btn-sm" id="savePhoneSendBtn">Save &amp; send code</button>
+              <button type="button" class="btn btn-sm hidden" id="verifyPhoneBtn">Verify phone</button>
             </div>
           </div>
 
@@ -2267,9 +2292,24 @@
           <label for="authName">Your Name *</label>
           <input type="text" id="authName" autocomplete="name" minlength="2" required placeholder="e.g. Kavya Sharma" />
         </div>
+        <div class="field hidden" id="authPhoneField">
+          <label for="authPhone">Phone for SMS codes (optional)</label>
+          <input type="tel" id="authPhone" inputmode="tel" autocomplete="tel" placeholder="10-digit Indian mobile number" />
+        </div>
+        <div class="auth-terms field hidden" id="authPhoneConsentField">
+          <input type="checkbox" id="authPhoneConsent" />
+          <label for="authPhoneConsent">I agree to receive account verification, password recovery and optional sign-in codes by SMS. Standard carrier charges may apply.</label>
+        </div>
         <div class="field" id="authEmailField">
           <label for="authEmail">Email *</label>
           <input type="email" id="authEmail" name="email" autocomplete="username" required placeholder="seller@example.com" />
+        </div>
+        <div class="field hidden" id="authResetChannelField">
+          <label for="authResetChannel">Send reset code to</label>
+          <select id="authResetChannel">
+            <option value="EMAIL">Email</option>
+            <option value="SMS">Verified phone by SMS</option>
+          </select>
         </div>
         <div class="field" id="authPasswordField">
           <label for="authPassword">Password *</label>
@@ -2327,6 +2367,8 @@
         </div>
         <div class="btn-row">
           <button type="button" class="text-link-btn hidden" id="authResendVerifyBtn">Resend verification email</button>
+          <button type="button" class="text-link-btn hidden" id="authPhoneVerifyLinkBtn">Verify phone with SMS</button>
+          <button type="button" class="text-link-btn hidden" id="authResendPhoneBtn">Resend SMS code</button>
           <button type="button" class="text-link-btn hidden" id="authHaveResetTokenBtn">I already have a reset code</button>
         </div>
         <div class="field-error auth-error-tag" id="authErrorBox" role="alert" aria-live="assertive"></div>
@@ -2467,6 +2509,8 @@
         reachable: false,
         dbConnected: false,
         aiConfigured: false,
+        smsConfigured: false,
+        phoneEncryptionConfigured: false,
         aiEnabled: true,
         freeLaunchMode: true,
         announcementBanner: '',
@@ -2502,7 +2546,7 @@
           options.headers = Object.assign({}, options.headers || {}, {'X-ShopDM-Shop':apiState.shop.id});
         }
         var response = await fetch(url,options);
-        if (response.status !== 401 || (url.startsWith('/api/auth/') && !['/api/auth/me','/api/auth/2fa/toggle','/api/auth/account'].includes(url))) return response;
+        if (response.status !== 401 || (url.startsWith('/api/auth/') && !['/api/auth/me','/api/auth/2fa/toggle','/api/auth/account','/api/auth/phone','/api/auth/phone/verify'].includes(url))) return response;
         if (!refreshing) {
           refreshing = fetch('/api/auth/refresh',{method:'POST',credentials:'same-origin'})
             .finally(function(){ refreshing = null; });
@@ -2631,6 +2675,8 @@
           apiState.reachable = Boolean(health && health.status === 'ok');
           apiState.dbConnected = Boolean(health && health.dbConnected);
           apiState.aiConfigured = Boolean(health && health.aiConfigured);
+          apiState.smsConfigured = Boolean(health && health.smsConfigured);
+          apiState.phoneEncryptionConfigured = Boolean(health && health.phoneEncryptionConfigured);
           apiState.localMail = Boolean(health && health.localMail);
           configureGoogle(health.googleClientId);
 
@@ -4044,6 +4090,11 @@
     var loginRetryTimer = null;
     var pendingRememberMe = true;
     var authResetEmail = '';
+    var authResetChannel = 'EMAIL';
+    var authPhoneSignupPending = false;
+    var authPhoneSignupEmail = '';
+    var smsResendCountdown = 0;
+    var smsResendTimer = null;
     function openAuthModal(mode) {
       document.getElementById('authRetry').classList.add('hidden');
       document.getElementById('connectionRow').classList.toggle('hidden',mode && mode!=='login');
@@ -4062,16 +4113,19 @@
       var isForgot = authMode === 'forgot';
       var isReset = authMode === 'reset';
       var is2fa = authMode === '2fa';
+      var isPhoneSignupVerify = authMode === 'phone-signup-verify';
 
       document.getElementById('authTabLogin').classList.toggle('active', isLogin || is2fa);
       document.getElementById('authTabRegister').classList.toggle('active', isRegister);
       document.getElementById('authTabLogin').setAttribute('aria-selected',String(isLogin||is2fa));
       document.getElementById('authTabRegister').setAttribute('aria-selected',String(isRegister));
       var titles = {login:'Welcome back', register:'Create your account', verify:'Your parcel is on its way',
-        forgot:'Forgot your password?', reset:'Reset your password', '2fa':'Check your inbox'};
+        'phone-signup-verify':'Verify your phone', forgot:'Forgot your password?', reset:'Reset your password', '2fa':'Verify your sign-in'};
       var descriptions = {login:'Sign in to pick up where your parcels left off.', register:'Set up your seller account. Your shop details can be edited later.',
-        verify:'Paste the verification code from your email to finish setting up.', forgot:'Enter your email and we’ll send a password reset code.',
-        reset:'Paste your reset code and choose a new password.', '2fa':'Enter the six-digit code sent to your email.'};
+        verify:'Paste the verification token from your email to finish setting up.',
+        'phone-signup-verify':'Enter the six-digit SMS code sent to your phone. Email verification is still required to sign in.',
+        forgot:'Choose email or verified phone for your password reset code.',
+        reset:'Paste your reset code and choose a new password.', '2fa':'Enter the six-digit code sent to your selected sign-in method.'};
       document.getElementById('authModalTitle').textContent = titles[authMode];
       document.getElementById('authModalSubtitle').textContent = authMode === 'reset' && authResetEmail
         ? descriptions[authMode] + ' Code for ' + authResetEmail + '.'
@@ -4090,17 +4144,24 @@
 
       document.getElementById('authNameField').classList.toggle('hidden', !isRegister);
       document.getElementById('authEmailField').classList.toggle('hidden', isReset || is2fa);
+      document.getElementById('authResetChannelField').classList.toggle('hidden', !isForgot);
+      document.getElementById('authResetChannel').querySelector('option[value="SMS"]').disabled = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured;
+      if ((!apiState.smsConfigured || !apiState.phoneEncryptionConfigured) && authResetChannel === 'SMS') authResetChannel = 'EMAIL';
+      document.getElementById('authResetChannel').value = authResetChannel;
       document.getElementById('authPasswordField').classList.toggle('hidden', !(isLogin || isRegister));
-      document.getElementById('authTokenField').classList.toggle('hidden', !(isVerify || isReset));
-      document.getElementById('authTokenLabel').textContent = isVerify ? 'Verification code *' : 'Password reset code *';
+      document.getElementById('authTokenField').classList.toggle('hidden', !(isVerify || isReset || isPhoneSignupVerify));
+      document.getElementById('authTokenLabel').textContent = isPhoneSignupVerify ? 'SMS verification code *' : isVerify ? 'Verification token *' : 'Password reset code *';
       document.getElementById('authTokenInput').autocomplete = 'off';
       document.getElementById('authTokenInput').placeholder = isReset
-        ? 'Enter the 6-digit code from your email'
-        : 'Paste the verification token from your email';
-      document.getElementById('authTokenInput').inputMode = isReset ? 'numeric' : 'text';
+        ? 'Enter the 6-digit code from your ' + (authResetChannel === 'SMS' ? 'phone' : 'email')
+        : isPhoneSignupVerify ? 'Enter the 6-digit SMS code' : 'Paste the verification token from your email';
+      document.getElementById('authTokenInput').inputMode = (isReset || isPhoneSignupVerify) ? 'numeric' : 'text';
+      document.getElementById('authTokenInput').maxLength = isReset || isPhoneSignupVerify ? 6 : 256;
       document.getElementById('authNewPasswordField').classList.toggle('hidden', !isReset);
       document.getElementById('auth2faField').classList.toggle('hidden', !is2fa);
       document.getElementById('authShopFields').classList.toggle('hidden', !isRegister);
+      document.getElementById('authPhoneField').classList.toggle('hidden', !isRegister);
+      document.getElementById('authPhoneConsentField').classList.toggle('hidden', !isRegister);
       document.getElementById('authPasswordStrength').classList.toggle('hidden', !isRegister);
       document.getElementById('authTermsField').classList.toggle('hidden', !isRegister);
       document.getElementById('authTerms').required = isRegister;
@@ -4113,6 +4174,10 @@
 
       document.getElementById('authHaveResetTokenBtn').classList.toggle('hidden', !isForgot);
       document.getElementById('authResendVerifyBtn').classList.toggle('hidden', !isVerify);
+      document.getElementById('authPhoneVerifyLinkBtn').classList.toggle('hidden', !(isVerify && authPhoneSignupPending && apiState.smsConfigured && apiState.phoneEncryptionConfigured));
+      document.getElementById('authResendPhoneBtn').classList.toggle('hidden', !(isPhoneSignupVerify && apiState.smsConfigured && apiState.phoneEncryptionConfigured));
+      document.getElementById('authResendPhoneBtn').disabled = smsResendCountdown > 0;
+      document.getElementById('authResendPhoneBtn').textContent = smsResendCountdown > 0 ? 'Resend SMS in ' + smsResendCountdown + 's' : 'Resend SMS code';
       document.getElementById('authResendVerifyBtn').disabled = resendCountdown > 0;
       document.getElementById('authResendVerifyBtn').textContent = resendCountdown > 0 ? 'Resend in ' + resendCountdown + 's' : 'Resend verification code';
       document.getElementById('authVerifyArt').classList.toggle('hidden', !isVerify);
@@ -4121,7 +4186,7 @@
         login: 'Log In',
         register: 'Create Account',
         verify: 'Verify Email',
-        forgot: 'Send Reset Email',
+        forgot: authResetChannel === 'SMS' ? 'Send SMS Code' : 'Send Email Code',
         reset: 'Update Password',
         '2fa': 'Verify 2FA Code'
       };
@@ -4139,7 +4204,7 @@
       document.getElementById('authTerms').required = isRegister;
       document.querySelectorAll('#authOtpBoxes input').forEach(function(input){input.disabled=!is2fa;});
       modal.querySelector('.auth-pane').scrollTop = 0;
-      var focusId = isRegister ? 'authName' : is2fa ? 'authOtp1' : isVerify || isReset ? 'authTokenInput' : 'authEmail';
+      var focusId = isRegister ? 'authName' : is2fa ? 'authOtp1' : isVerify || isReset || isPhoneSignupVerify ? 'authTokenInput' : 'authEmail';
       if (document.activeElement.id !== 'introSkipBtn') document.getElementById(focusId).focus({preventScroll:true});
       if (!wasOpen && modal.classList.contains('open')) {
         animateAuthEntry();
@@ -4348,6 +4413,17 @@
       authResetEmail = document.getElementById('authEmail').value.trim().toLowerCase();
       openAuthModal('reset');
     });
+    document.getElementById('authResetChannel').addEventListener('change', function () {
+      authResetChannel = this.value === 'SMS' ? 'SMS' : 'EMAIL';
+      document.getElementById('authSubmitLabel').textContent = authResetChannel === 'SMS' ? 'Send SMS Code' : 'Send Email Code';
+    });
+    document.getElementById('twoFactorMethodSelect').addEventListener('change', function () {
+      if (!apiState.user) return;
+      var sameMethod = this.value === (apiState.user.twoFactorMethod || 'EMAIL');
+      document.getElementById('toggle2faBtn').textContent = apiState.user.twoFactorEnabled
+        ? (sameMethod ? 'Disable ' + (this.value === 'SMS' ? 'SMS' : 'Email') + ' 2FA' : 'Switch 2FA method')
+        : 'Enable ' + (this.value === 'SMS' ? 'SMS' : 'Email') + ' 2FA';
+    });
     function startResendCountdown() {
       clearInterval(resendTimer);
       resendCountdown=60;
@@ -4360,6 +4436,19 @@
         button.disabled=resendCountdown>0;
         if(!resendCountdown)clearInterval(resendTimer);
       },1000);
+    }
+    function startSmsResendCountdown() {
+      clearInterval(smsResendTimer);
+      smsResendCountdown = 60;
+      var button = document.getElementById('authResendPhoneBtn');
+      button.disabled = true;
+      button.textContent = 'Resend SMS in 60s';
+      smsResendTimer = setInterval(function () {
+        smsResendCountdown = Math.max(0, smsResendCountdown - 1);
+        button.textContent = smsResendCountdown ? 'Resend SMS in ' + smsResendCountdown + 's' : 'Resend SMS code';
+        button.disabled = smsResendCountdown > 0;
+        if (!smsResendCountdown) clearInterval(smsResendTimer);
+      }, 1000);
     }
     function startLoginRetryCountdown(seconds) {
       clearInterval(loginRetryTimer);
@@ -4433,6 +4522,28 @@
         infoBox.classList.remove('hidden');
       } catch (err) {
         errBox.textContent = err.message || 'Could not resend the verification code.';
+      }
+    });
+    document.getElementById('authPhoneVerifyLinkBtn').addEventListener('click', function () {
+      if (!authPhoneSignupPending || !authPhoneSignupEmail) return;
+      document.getElementById('authEmail').value = authPhoneSignupEmail;
+      openAuthModal('phone-signup-verify');
+    });
+    document.getElementById('authResendPhoneBtn').addEventListener('click', async function () {
+      if (smsResendCountdown > 0 || !authPhoneSignupEmail) return;
+      var errBox = document.getElementById('authErrorBox');
+      var infoBox = document.getElementById('authInfoBox');
+      errBox.textContent = '';
+      infoBox.classList.add('hidden');
+      try {
+        await apiFetch('/api/auth/phone/signup/send', {
+          method: 'POST', body: JSON.stringify({ email: authPhoneSignupEmail })
+        });
+        startSmsResendCountdown();
+        infoBox.textContent = 'If this account has an unverified phone, a new SMS code was requested.';
+        infoBox.classList.remove('hidden');
+      } catch (err) {
+        errBox.textContent = err.message || 'Could not request an SMS code.';
       }
     });
 
@@ -4548,18 +4659,47 @@
               password: document.getElementById('authPassword').value,
               rememberMe: document.getElementById('authRemember').checked,
               shopName: document.getElementById('authShopName').value.trim() || state.settings.shopName || 'My Shop',
-              upiId: document.getElementById('authUpiId').value.trim()
+              upiId: document.getElementById('authUpiId').value.trim(),
+              phone: document.getElementById('authPhone').value.trim() || undefined,
+              phoneConsent: document.getElementById('authPhoneConsent').checked
             })
           });
           document.getElementById('adminRegistrationToken').value = '';
+          authPhoneSignupEmail = document.getElementById('authEmail').value.trim().toLowerCase();
+          authPhoneSignupPending = Boolean(regRes.phoneVerificationPending);
+          document.getElementById('authPhone').value = '';
+          document.getElementById('authPhoneConsent').checked = false;
           if (regRes.signedIn) {
             await signedIn(await apiFetch('/api/auth/me'));
             return;
           }
           openAuthModal('verify');
-          infoBox.textContent = regRes.emailSent === false
+          document.getElementById('authEmail').value = authPhoneSignupEmail;
+          var signupMessages = [];
+          signupMessages.push(regRes.emailSent === false
             ? "We couldn't send the email. Try again in a minute."
-            : (regRes.message || 'Account created! Check your inbox to verify your email.');
+            : (regRes.message || 'Account created! Check your inbox to verify your email.'));
+          if (regRes.smsSent) signupMessages.push('A phone verification code was sent by SMS.');
+          else if (regRes.phoneVerificationPending && (!apiState.smsConfigured || !apiState.phoneEncryptionConfigured)) signupMessages.push('SMS or phone encryption is not configured yet. You can still verify your email and add a phone later in Settings.');
+          else if (regRes.phoneVerificationPending) signupMessages.push('Use Verify phone with SMS to request a code.');
+          infoBox.textContent = signupMessages.join(' ');
+          infoBox.classList.remove('hidden');
+          return;
+        }
+
+        if (authMode === 'phone-signup-verify') {
+          var phoneVRes = await apiFetch('/api/auth/phone/signup/verify', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: document.getElementById('authEmail').value.trim().toLowerCase(),
+              code: document.getElementById('authTokenInput').value.trim()
+            })
+          });
+          authPhoneSignupPending = false;
+          openAuthModal(phoneVRes.emailVerified ? 'login' : 'verify');
+          infoBox.textContent = phoneVRes.emailVerified
+            ? 'Phone verified. You can now sign in.'
+            : 'Phone verified. Check your email and finish email verification before signing in.';
           infoBox.classList.remove('hidden');
           return;
         }
@@ -4577,13 +4717,15 @@
 
         if (authMode === 'forgot') {
           var requestedResetEmail = document.getElementById('authEmail').value.trim().toLowerCase();
-          await apiFetch('/api/auth/forgot-password', {
+          var resetRequest = await apiFetch('/api/auth/forgot-password', {
             method: 'POST',
-            body: JSON.stringify({ email: requestedResetEmail })
+            body: JSON.stringify({ email: requestedResetEmail, channel: authResetChannel })
           });
           authResetEmail = requestedResetEmail;
           openAuthModal('reset');
-          infoBox.textContent = 'If an account exists for ' + authResetEmail + ', a 6-digit password reset code has been sent to that email.';
+          infoBox.textContent = resetRequest.message || (authResetChannel === 'SMS'
+            ? 'If an account has a verified phone, a 6-digit reset code was sent by SMS.'
+            : 'If an account exists for ' + authResetEmail + ', a 6-digit password reset code has been sent to that email.');
           infoBox.classList.remove('hidden');
           return;
         }
@@ -4594,6 +4736,7 @@
           if (/^\d{6}$/.test(resetInput)) {
             resetPayload.email = authResetEmail;
             resetPayload.code = resetInput;
+            resetPayload.channel = authResetChannel;
           } else {
             resetPayload.token = resetInput;
           }
@@ -4831,18 +4974,63 @@
 
     document.getElementById('toggle2faBtn').addEventListener('click', async function () {
       if (!isCloudActive() || !apiState.user) return;
-      var nextEnabled = !apiState.user.twoFactorEnabled;
+      var method = document.getElementById('twoFactorMethodSelect').value;
+      var sameMethod = method === (apiState.user.twoFactorMethod || 'EMAIL');
+      var nextEnabled = !apiState.user.twoFactorEnabled || !sameMethod;
       try {
         var res = await apiFetch('/api/auth/2fa/toggle', {
           method: 'POST',
-          body: JSON.stringify({ enabled: nextEnabled })
+          body: JSON.stringify({ enabled: nextEnabled, method: method })
         });
         if (res.signInAgain) { window.location.assign('/?login=1'); return; }
         apiState.user.twoFactorEnabled = Boolean(res.twoFactorEnabled);
+        apiState.user.twoFactorMethod = res.twoFactorMethod || method;
         renderSettings();
-        showToast(res.twoFactorEnabled ? 'Email 2FA enabled!' : 'Email 2FA disabled.');
+        showToast(res.twoFactorEnabled ? (method === 'SMS' ? 'SMS 2FA enabled!' : 'Email 2FA enabled!') : 'Two-factor authentication disabled.');
       } catch (err) {
         showToast(err.message || 'Could not update 2FA setting.');
+      }
+    });
+
+    document.getElementById('savePhoneSendBtn').addEventListener('click', async function () {
+      if (!isCloudActive() || !apiState.user) return;
+      var status = document.getElementById('accountPhoneStatus');
+      status.textContent = '';
+      this.disabled = true;
+      try {
+        var result = await apiFetch('/api/auth/phone', {
+          method: 'POST', body: JSON.stringify({ phone: document.getElementById('accountPhoneInput').value.trim() })
+        });
+        apiState.user.phone = result.phone || '';
+        apiState.user.phoneVerified = Boolean(result.phoneVerified);
+        document.getElementById('accountPhoneInput').value = result.phone || '';
+        document.getElementById('accountPhoneCodeField').classList.toggle('hidden', Boolean(result.phoneVerified));
+        document.getElementById('verifyPhoneBtn').classList.toggle('hidden', Boolean(result.phoneVerified));
+        renderSettings();
+        status.textContent = result.phoneVerified ? 'Phone number verified.' : (result.message || 'A verification code was requested by SMS.');
+      } catch (err) {
+        status.textContent = err.message || 'Could not send a verification code.';
+      } finally {
+        this.disabled = false;
+      }
+    });
+    document.getElementById('verifyPhoneBtn').addEventListener('click', async function () {
+      if (!isCloudActive() || !apiState.user) return;
+      var status = document.getElementById('accountPhoneStatus');
+      status.textContent = '';
+      this.disabled = true;
+      try {
+        var result = await apiFetch('/api/auth/phone/verify', {
+          method: 'POST', body: JSON.stringify({ code: document.getElementById('accountPhoneCode').value.trim() })
+        });
+        apiState.user.phoneVerified = Boolean(result.phoneVerified);
+        document.getElementById('accountPhoneCode').value = '';
+        status.textContent = result.message || 'Phone number verified.';
+        renderSettings();
+      } catch (err) {
+        status.textContent = err.message || 'Could not verify this phone number.';
+      } finally {
+        this.disabled = false;
       }
     });
 
@@ -5397,6 +5585,9 @@
       var authBtn = document.getElementById('openAuthFromSettingsBtn');
       var impBtn = document.getElementById('settingsImportBtn');
       var twoFaBtn = document.getElementById('toggle2faBtn');
+      var twoFaMethodField = document.getElementById('twoFactorMethodField');
+      var twoFaMethodSelect = document.getElementById('twoFactorMethodSelect');
+      var phoneCard = document.getElementById('phoneSettingsCard');
       var adminLink = document.getElementById('settingsAdminLink');
       var outBtn = document.getElementById('logoutBtn');
       var expBtn = document.getElementById('settingsExportCsvBtn');
@@ -5417,7 +5608,23 @@
         authBtn.classList.add('hidden');
         outBtn.classList.remove('hidden');
         twoFaBtn.classList.toggle('hidden',isAdmin());
-        twoFaBtn.textContent = apiState.user.twoFactorEnabled ? 'Disable Email 2FA (ON)' : 'Enable Email 2FA (OFF)';
+        twoFaMethodField.classList.toggle('hidden',isAdmin());
+        twoFaMethodSelect.value = apiState.user.twoFactorMethod || 'EMAIL';
+        twoFaMethodSelect.querySelector('option[value="SMS"]').disabled = !apiState.smsConfigured || !apiState.phoneEncryptionConfigured || !apiState.user.phoneVerified;
+        var selectedMfaMethod = twoFaMethodSelect.value;
+        var currentMfaMethod = apiState.user.twoFactorMethod || 'EMAIL';
+        twoFaBtn.textContent = apiState.user.twoFactorEnabled
+          ? (selectedMfaMethod !== currentMfaMethod ? 'Switch 2FA method' : 'Disable ' + (currentMfaMethod === 'SMS' ? 'SMS' : 'Email') + ' 2FA')
+          : 'Enable ' + (selectedMfaMethod === 'SMS' ? 'SMS' : 'Email') + ' 2FA';
+        phoneCard.classList.toggle('hidden',isAdmin());
+        document.getElementById('accountPhoneInput').value = apiState.user.phone || '';
+        document.getElementById('accountPhoneCodeField').classList.toggle('hidden', Boolean(apiState.user.phoneVerified));
+        document.getElementById('verifyPhoneBtn').classList.toggle('hidden', Boolean(apiState.user.phoneVerified) || !apiState.user.phone);
+        document.getElementById('savePhoneSendBtn').textContent = apiState.user.phone && !apiState.user.phoneVerified ? 'Resend SMS code' : 'Save & send code';
+        document.getElementById('accountPhoneStatus').textContent = apiState.user.phoneVerified
+          ? 'Verified phone: ' + (apiState.user.phone || '')
+          : apiState.user.phone ? 'Phone saved. Verify it to use SMS recovery or SMS 2FA.'
+            : (apiState.smsConfigured && apiState.phoneEncryptionConfigured ? 'SMS codes are ready when you add a number.' : 'SMS or phone encryption is not configured yet.');
         adminLink.classList.toggle('hidden', !isAdmin());
         impBtn.classList.toggle('hidden', !state.orders || state.orders.length === 0);
         expBtn.classList.remove('hidden');
@@ -5430,6 +5637,8 @@
         authBtn.classList.remove('hidden');
         outBtn.classList.add('hidden');
         twoFaBtn.classList.add('hidden');
+        twoFaMethodField.classList.add('hidden');
+        phoneCard.classList.add('hidden');
         adminLink.classList.add('hidden');
         impBtn.classList.add('hidden');
         expBtn.classList.add('hidden');

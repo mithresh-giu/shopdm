@@ -42,7 +42,7 @@
       <strong>What we store and why (in plain words):</strong>
       <ul>
         <li>If you choose Google, ShopDM uses your verified email and provider account identifier to find your shop. We store that identifier for future sign-ins. We do not store provider access or refresh tokens.</li>
-        <li><strong>Your Seller Account:</strong> Name, email address, bcrypt-hashed password, shop name, and optional UPI ID — used solely to authenticate you and format your WhatsApp payment reminders.</li>
+        <li><strong>Your Seller Account:</strong> Name, email address, bcrypt-hashed password, shop name, and optional UPI ID. If you add a phone number, ShopDM encrypts it and uses it for account verification, password recovery, or optional SMS two-factor codes.</li>
         <li><strong>Your Orders:</strong> Customer name, mobile number, item, size, quantity, price, address, PIN code, and order status — stored in PostgreSQL isolated to your shop so only you can manage your parcels.</li>
         <li><strong>Messages and screenshots</strong> ? Local chat reading runs in your browser. If you use AI, the server forwards your text or images to Google Gemini. The app records job status and timing without saving the uploaded images or chat transcript. Review the provider?s data terms before sharing customer information.</li>
         <li><strong>Cookies</strong> ? ShopDM uses two HttpOnly, SameSite=Strict cookies for the current session and its renewal. No advertising cookies are used.</li>
@@ -57,6 +57,9 @@
 
     <h2>3. Transactional Email</h2>
     <p>When configured, Brevo delivers verification links, password resets, sign-in notices and login codes. Administrator sign-ins require a code. In local preview mode these messages go to a private file on the server computer. The file resets on server restart.</p>
+
+    <h2>4. SMS Codes</h2>
+    <p>When SMS is enabled, ShopDM sends account verification, password recovery, or optional two-factor codes through MSG91. SMS codes expire and are verified by the SMS provider. Your encrypted phone number is retained with your account until you replace it or delete your account. Your mobile carrier may charge for messages.</p>
   </main>
 </body>
 </html>

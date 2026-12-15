@@ -13,6 +13,7 @@ test('public build rejects configured secrets and private key material',()=>{
   const {checkPublicContent} = require('../../scripts/build');
   const secret = require('node:crypto').randomUUID();
   assert.throws(()=>checkPublicContent('var token="'+secret+'"',{JWT_SECRET:secret}),/secret/);
+  assert.throws(()=>checkPublicContent('var smsKey="'+secret+'"',{MSG91_AUTH_KEY:secret}),/secret/);
   assert.throws(()=>checkPublicContent('-----BEGIN PRIVATE KEY-----',{}),/secret/);
   checkPublicContent('Read a message locally',{});
 });

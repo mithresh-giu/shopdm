@@ -3,14 +3,14 @@
 Serverless SaaS order tracker and AI DM extractor built for Indian Instagram and WhatsApp sellers.
 
 - **Frontend**: Static HTML/CSS/JS compiled via `npm run build` into `dist/` (strict CSP with external scripts, bundled `@fontsource*` typography, and offline Tesseract English/Tamil OCR assets + service worker PWA).
-- **Backend**: 29 Netlify Functions (`netlify/functions/*`) with `/api/*` redirects in `netlify.toml`, `httpOnly` rotating sessions, AES-256-GCM field encryption (`private_data`), and DB-backed rate limiting.
-- **Database**: PostgreSQL (6 SQL migrations in `db/migrations/` + least-privilege `db/runtime-grants.sql`), running on Neon/Supabase in production or embedded `@electric-sql/pglite` locally.
+- **Backend**: Netlify Functions (`netlify/functions/*`) with `/api/*` redirects in `netlify.toml`, `httpOnly` rotating sessions, AES-256-GCM field encryption, and DB-backed rate limiting.
+- **Database**: Netlify Database/PostgreSQL in production with additive SQL migrations in `netlify/database/migrations/`; embedded `@electric-sql/pglite` is for local development only.
 
 ---
 
 ## 1. Installation & Local Development
 
-Prerequisites: **Node.js 20+** and **npm**.
+Prerequisites: **Node.js 22.12+** and **npm**.
 
 ```bash
 npm ci
@@ -34,10 +34,10 @@ Configure secrets **only** in local `.env` (for dev/migrations) or in **Netlify 
 | `NODE_ENV` | Yes | Set to `production` on Netlify staging and production. |
 | `SHOPDM_ENV` | Yes | Branch safety lock (`staging` for `staging` branch, `production` for `main`). |
 | `APP_URL` | Yes | Exact canonical HTTPS origin (e.g. `https://app.yourdomain.com`). |
-| `DATABASE_URL` | Yes | Pooled PostgreSQL runtime connection string (`shopdm_runtime` role, TLS verified). |
-| `MIGRATION_DATABASE_URL` | Migration shell only | Direct schema-owner PostgreSQL URL for `npm run db:migrate`. Never put in Netlify Functions. |
+| `DATABASE_URL` | Local/external PostgreSQL only | Optional direct PostgreSQL URL for local development. Netlify production uses its supported Database connection API. |
+| `MIGRATION_DATABASE_URL` | Migration shell only | Direct schema-owner URL for manual migrations only. Do not put it in Netlify Functions or commit it. Netlify Database migrations are deployed from `netlify/database/migrations/`. |
 | `JWT_SECRET` | Yes | Random high-entropy secret (>= 32 bytes) for short-lived access JWTs. |
-| `ENCRYPTION_KEY` | Yes | 64 hex characters (32 bytes) for AES-256-GCM encryption of customer contact fields. |
+| `ENCRYPTION_KEY` | Yes | 64 hex characters (32 bytes) for AES-256-GCM encryption of customer and account phone fields. Keep stable; rotating it makes stored encrypted values unreadable. |
 | `BACKUP_KEY` | Backups | Separate 64 hex character key for encrypted database snapshots (`npm run backup:external`). |
 | `SHOPDM_BACKUP_DIR` | Backups | Directory path for encrypted backup archives. |
 | `GOOGLE_CLIENT_ID` | Google Sign-In | Public Web OAuth Client ID (`*.apps.googleusercontent.com`). No client secret is needed or used. |
@@ -45,28 +45,20 @@ Configure secrets **only** in local `.env` (for dev/migrations) or in **Netlify 
 | `GEMINI_TEXT_MODEL` / `GEMINI_VISION_MODEL` | Optional | Defaults to configured Gemini model (`gemini-3.5-flash-lite` or current Gemini 2.x/3.x Flash). |
 | `EMAIL_API_KEY` | Yes | Brevo transactional SMTP/API key for verification, password resets, 2FA, and login alerts. |
 | `EMAIL_FROM` / `EMAIL_FROM_NAME` | Yes | Verified Brevo sender email and display name. |
+| `MSG91_AUTH_KEY` | SMS | MSG91 server-side authentication key. Required for SMS OTP delivery. |
+| `MSG91_OTP_TEMPLATE_ID` | SMS | Approved MSG91 OTP template ID. Required for signup phone verification, SMS password recovery and optional SMS 2FA. |
 | `ADMIN_EMAIL` | Yes | Email address authorized to register/claim initial Admin privileges. |
 | `ADMIN_SETUP_TOKEN` | Initial setup / Cleanup | High-entropy token required for first admin setup and `/api/admin/cleanup`. Protect carefully. |
 | `SENTRY_DSN` | Recommended | Sentry DSN for server-side >=500 exception envelope reporting (never includes PII/cookies). |
 
 ---
 
-## 3. Database Setup (Neon or Supabase PostgreSQL)
+## 3. Production Database (Netlify Database)
 
-1. Create a PostgreSQL database (separate databases for staging and production).
-2. Create a non-owner runtime login role named `shopdm_runtime`.
-3. In a trusted local shell, set owner credentials temporarily and apply all migrations (currently 7):
-   ```bash
-   set MIGRATION_DATABASE_URL=postgresql://owner:password@host/dbname?sslmode=require
-   set ENCRYPTION_KEY=<64-hex-chars>
-   set NODE_ENV=production
-   npm run db:migrate
-   ```
-4. Apply least-privilege runtime permissions in `psql` / SQL editor as schema owner:
-   ```sql
-   \i db/runtime-grants.sql
-   ```
-5. Verify `DATABASE_URL` in Netlify uses the `shopdm_runtime` credentials, never the schema owner.
+1. In the Netlify site, open **Data & Storage → Database** and use the existing PostgreSQL database attached to this site.
+2. Keep database credentials in Netlify's managed connection. ShopDM uses `@netlify/database` from Functions and does not use local PGlite as production storage.
+3. Native schema migrations are additive and live in `netlify/database/migrations/`. Review every new migration before a production deploy; deployment applies those migrations to the connected database.
+4. After deployment, verify `GET /api/health` returns `200` and `"dbConnected": true` before using registration or login.
 
 ---
 

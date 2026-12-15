@@ -28,7 +28,7 @@ const publicFiles = [
 
 function checkPublicContent(content, env = process.env) {
   const keys = ['DATABASE_URL','NETLIFY_DB_URL','MIGRATION_DATABASE_URL','JWT_SECRET','ADMIN_SETUP_TOKEN',
-    'ENCRYPTION_KEY','GEMINI_API_KEY','EMAIL_API_KEY'];
+    'ENCRYPTION_KEY','GEMINI_API_KEY','EMAIL_API_KEY','MSG91_AUTH_KEY'];
   const knownSecret = keys.some(key => env[key]?.length >= 12 && content.includes(env[key]));
   if (knownSecret || /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?:\/\/[^\s/]+:[^\s/]+@|AIza[\w-]{35}|xkeysib-[a-f0-9]{32}/.test(content)) {
     throw Error('Possible secret in public assets. Build stopped.');
